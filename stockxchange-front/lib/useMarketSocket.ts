@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
+import { invalidate } from "./clientCache";
 import { api, API_BASE, OrderBookResponse, TradeResponse } from "./api";
 
 interface MarketSocketState {
@@ -45,6 +46,8 @@ export function useMarketSocket(symbol: string, maxTrades = 30): MarketSocketSta
       onConnect: () => {
         setConnected(true);
         client.subscribe(`/topic/market/${symbol}/orderbook`, (message) => {
+          // Le marche a change: les donnees publiques en cache (prix, stats, courbe) sont perimees.
+          invalidate("market:");
           setOrderBook({ symbol, book: JSON.parse(message.body) });
           setVersion((v) => v + 1);
         });

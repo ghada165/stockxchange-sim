@@ -1,3 +1,4 @@
+import { cached, invalidate } from "./clientCache";
 import { getSession, setSession, Session, SessionUser } from "./session";
 
 export type OrderSide = "BUY" | "SELL";
@@ -163,6 +164,28 @@ export interface ActivityLog {
   details: string | null;
 }
 
+export interface CacheStats {
+  name: string;
+  ttlSeconds: number;
+  size: number | null;
+  hits: number;
+  misses: number;
+  hitRate: number | null;
+}
+
+export interface CacheOverview {
+  mode: "LOCAL" | "REDIS";
+  caches: CacheStats[];
+  hibernate: {
+    secondLevelCacheEnabled: boolean;
+    secondLevelHits: number;
+    secondLevelMisses: number;
+    secondLevelPuts: number;
+    queryCount: number;
+    entityLoads: number;
+  };
+}
+
 export interface PlaceOrderPayload {
   symbol: string;
   side: OrderSide;
@@ -232,6 +255,7 @@ export const api = {
       // jeton deja expire ou serveur injoignable: on se deconnecte quand meme localement
     } finally {
       setSession(null);
+      invalidate();
     }
   },
   /** Change le mot de passe; le serveur invalide les autres jetons et renvoie un nouveau jeton. */
@@ -246,20 +270,27 @@ export const api = {
     request<SessionUser>("/api/auth/me", json("PUT", payload)),
 
   // Ordres & Wallet (trader)
-  placeOrder: (order: PlaceOrderPayload) => request<PlaceOrderResponse>("/api/orders", json("POST", order)),
-  cancelOrder: (orderId: string) => request<void>(`/api/orders/${encodeURIComponent(orderId)}`, json("DELETE")),
+  placeOrder: (order: PlaceOrderPayload) =>
+    request<PlaceOrderResponse>("/api/orders", json("POST", order)).finally(() => invalidate("market:")),
+  cancelOrder: (orderId: string) =>
+    request<void>(`/api/orders/${encodeURIComponent(orderId)}`, json("DELETE")).finally(() => invalidate("market:")),
   myOrders: () => request<OrderResponse[]>("/api/orders/my"),
   wallet: () => request<WalletResponse>("/api/wallet"),
   history: () => request<TradeHistory>("/api/history/trades"),
 
-  // Marche (public)
-  marketStatus: () => request<MarketStatus>("/api/market/status"),
-  symbols: () => request<MarketSummary[]>("/api/market/symbols"),
+  // Marche (public) - mis en cache cote navigateur (lib/clientCache.ts), TTL alignes sur le Cache-Control du serveur
+  marketStatus: () => cached("market:status", 30_000, () => request<MarketStatus>("/api/market/status")),
+  symbols: () => cached("market:symbols", 5_000, () => request<MarketSummary[]>("/api/market/symbols")),
   orderBook: (symbol: string) => request<OrderBookResponse>(`/api/market/${encodeURIComponent(symbol)}/orderbook`),
   recentTrades: (symbol: string) => request<TradeResponse[]>(`/api/market/${encodeURIComponent(symbol)}/trades`),
   candles: (symbol: string, interval: string) =>
-    request<Candle[]>(`/api/market/${encodeURIComponent(symbol)}/candles?interval=${interval}`),
-  stats: (symbol: string) => request<SymbolStats>(`/api/market/${encodeURIComponent(symbol)}/stats`),
+    cached(`market:candles:${symbol}:${interval}`, 15_000, () =>
+      request<Candle[]>(`/api/market/${encodeURIComponent(symbol)}/candles?interval=${interval}`),
+    ),
+  stats: (symbol: string) =>
+    cached(`market:stats:${symbol}`, 10_000, () =>
+      request<SymbolStats>(`/api/market/${encodeURIComponent(symbol)}/stats`),
+    ),
 
   // Administration
   admin: {
@@ -272,21 +303,30 @@ export const api = {
     unlockUser: (username: string) =>
       request<AdminUser>(`/api/admin/users/${encodeURIComponent(username)}/unlock`, json("POST")),
     createSymbol: (payload: { symbol: string; name: string; referencePrice: number }) =>
-      request<MarketSummary>("/api/admin/symbols", json("POST", payload)),
+      request<MarketSummary>("/api/admin/symbols", json("POST", payload)).finally(() => invalidate("market:")),
     symbol: (symbol: string) => request<MarketSummary>(`/api/admin/symbols/${encodeURIComponent(symbol)}`),
     updateSymbol: (symbol: string, payload: { name: string; referencePrice: number }) =>
-      request<MarketSummary>(`/api/admin/symbols/${encodeURIComponent(symbol)}`, json("PUT", payload)),
+      request<MarketSummary>(`/api/admin/symbols/${encodeURIComponent(symbol)}`, json("PUT", payload)).finally(() =>
+        invalidate("market:"),
+      ),
     deleteSymbol: (symbol: string) =>
-      request<void>(`/api/admin/symbols/${encodeURIComponent(symbol)}`, json("DELETE")),
+      request<void>(`/api/admin/symbols/${encodeURIComponent(symbol)}`, json("DELETE")).finally(() =>
+        invalidate("market:"),
+      ),
     setSymbolStatus: (symbol: string, status: AccountStatus) =>
-      request<MarketSummary>(`/api/admin/symbols/${encodeURIComponent(symbol)}/status`, json("PATCH", { status })),
+      request<MarketSummary>(`/api/admin/symbols/${encodeURIComponent(symbol)}/status`, json("PATCH", { status })).finally(
+        () => invalidate("market:"),
+      ),
     updateMarketHours: (payload: {
       open: string;
       close: string;
       zone: string;
       tradingDays: DayOfWeek[];
       enforced: boolean;
-    }) => request<MarketStatus>("/api/admin/market-hours", json("PUT", payload)),
+    }) =>
+      request<MarketStatus>("/api/admin/market-hours", json("PUT", payload)).finally(() => invalidate("market:")),
+    caches: () => request<CacheOverview>("/api/admin/caches"),
+    clearCaches: () => request<CacheOverview>("/api/admin/caches", json("DELETE")).finally(() => invalidate()),
     logs: (filter: { actor?: string; action?: string }) => {
       const params = new URLSearchParams();
       if (filter.actor) params.set("actor", filter.actor);

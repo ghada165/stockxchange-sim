@@ -9,11 +9,13 @@ import {
   AdminOverview,
   AdminUser,
   api,
+  CacheOverview,
   DayOfWeek,
   MarketStatus,
   MarketSummary,
 } from "@/lib/api";
 import { DAY_LABELS, formatClock, formatDateTime, formatMoney, formatPrice, formatQty } from "@/lib/format";
+import { clientCacheStats } from "@/lib/clientCache";
 import { useSession } from "@/lib/session";
 
 const ALL_DAYS: DayOfWeek[] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
@@ -142,6 +144,11 @@ function AdminDashboard() {
             `${u.username} ${next === "ACTIVE" ? "réactivé" : "suspendu"}`,
           );
         }}
+      />
+
+      <CachesSection
+        version={logsVersion}
+        onClear={() => run(() => api.admin.clearCaches(), "Tous les caches ont été vidés")}
       />
 
       <LogsSection version={logsVersion} />
@@ -633,5 +640,104 @@ function ToggleButton({ active, onClick }: { active: boolean; onClick: () => voi
     >
       {active ? "Suspendre" : "Réactiver"}
     </button>
+  );
+}
+
+const CACHE_LABELS: Record<string, string> = {
+  symbols: "Référentiel des symboles",
+  marketSummaries: "Résumés de marché",
+  symbolStats: "Statistiques 24 h",
+  candles: "Historique de prix",
+  userSecurity: "État de sécurité des comptes",
+  revokedTokens: "Jetons révoqués",
+  userProfiles: "Profils",
+};
+
+function formatTtl(seconds: number): string {
+  if (seconds >= 3600) return `${seconds / 3600} h`;
+  if (seconds >= 60) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
+
+/** Statistiques des caches du serveur (Spring Cache + Hibernate L2) et du cache du navigateur. */
+function CachesSection({ version, onClear }: { version: number; onClear: () => Promise<void> }) {
+  const [overview, setOverview] = useState<CacheOverview | null>(null);
+  const [browser, setBrowser] = useState(clientCacheStats);
+
+  useEffect(() => {
+    api.admin
+      .caches()
+      .then(setOverview)
+      .catch(() => setOverview(null))
+      .finally(() => setBrowser(clientCacheStats()));
+  }, [version]);
+
+  const l2 = overview?.hibernate;
+  const l2Reads = l2 ? l2.secondLevelHits + l2.secondLevelMisses : 0;
+
+  return (
+    <section className="border border-ink-700">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-3 py-2">
+        <h2 className="text-xs tracking-wide text-paper-500">
+          Caches {overview && <span className="ml-1 text-paper-300">— mode {overview.mode === "LOCAL" ? "local (Caffeine)" : "distribué (Redis)"}</span>}
+        </h2>
+        <button
+          type="button"
+          onClick={onClear}
+          className="border border-ink-600 px-2 py-1 text-xs text-paper-300 hover:border-ask-500 hover:text-ask-400"
+        >
+          Vider tous les caches
+        </button>
+      </header>
+      {!overview ? (
+        <p className="p-3 text-sm text-paper-500">Chargement…</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-sm">
+            <thead>
+              <tr className="text-xs text-paper-500">
+                <th className="px-3 py-1 text-left font-normal">Cache</th>
+                <th className="px-3 py-1 text-right font-normal">TTL</th>
+                <th className="px-3 py-1 text-right font-normal">Entrées</th>
+                <th className="px-3 py-1 text-right font-normal">Hits</th>
+                <th className="px-3 py-1 text-right font-normal">Misses</th>
+                <th className="px-3 py-1 text-right font-normal">Taux de hit</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-700">
+              {overview.caches.map((c) => (
+                <tr key={c.name}>
+                  <td className="px-3 py-1.5 text-paper-300">
+                    {CACHE_LABELS[c.name] ?? c.name}
+                    <span className="ml-2 font-mono text-xs text-paper-500">{c.name}</span>
+                  </td>
+                  <td className="num px-3 py-1.5 text-right text-paper-500">{formatTtl(c.ttlSeconds)}</td>
+                  <td className="num px-3 py-1.5 text-right text-paper-300">{c.size ?? "—"}</td>
+                  <td className="num px-3 py-1.5 text-right text-bid-400">{c.hits}</td>
+                  <td className="num px-3 py-1.5 text-right text-paper-500">{c.misses}</td>
+                  <td className="num px-3 py-1.5 text-right text-paper-100">
+                    {c.hitRate === null ? "—" : `${Math.round(c.hitRate * 100)} %`}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-ink-700 px-3 py-2 text-xs text-paper-500">
+            Hibernate L2 :{" "}
+            {l2?.secondLevelCacheEnabled ? (
+              <span className="text-paper-300">
+                {l2.secondLevelHits} hits / {l2Reads} lectures d&apos;entités
+              </span>
+            ) : (
+              <span className="text-paper-300">désactivé (mode distribué)</span>
+            )}{" "}
+            · requêtes SQL depuis le démarrage : <span className="num text-paper-300">{l2?.queryCount ?? "—"}</span> · cache du
+            navigateur : <span className="num text-paper-300">{browser.hits}</span> hits,{" "}
+            <span className="num text-paper-300">{browser.shared}</span> requêtes fusionnées,{" "}
+            <span className="num text-paper-300">{browser.misses}</span> appels réseau
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

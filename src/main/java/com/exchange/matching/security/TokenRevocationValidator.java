@@ -1,8 +1,5 @@
 package com.exchange.matching.security;
 
-import com.exchange.matching.persistence.entity.UserEntity;
-import com.exchange.matching.persistence.repository.RevokedTokenRepository;
-import com.exchange.matching.persistence.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -11,7 +8,6 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
 
 /**
  * Validation supplementaire de chaque JWT recu, en plus de la signature et de
@@ -20,6 +16,8 @@ import java.util.Optional;
  *   2. son utilisateur n'existe plus ou est suspendu,
  *   3. sa version ("ver") n'est plus celle du compte: mot de passe ou role
  *      modifie, ou compte suspendu depuis son emission.
+ *
+ * Les deux lectures passent par SecurityStateService, mis en cache.
  *
  * C'est ce qui rend la deconnexion et la suspension effectives immediatement,
  * alors qu'un JWT est par nature valide jusqu'a son expiration.
@@ -30,22 +28,21 @@ public class TokenRevocationValidator implements OAuth2TokenValidator<Jwt> {
     /** Claim portant la version des jetons du compte (voir UserEntity.tokenVersion). */
     public static final String TOKEN_VERSION_CLAIM = "ver";
 
+    /** Lectures mises en cache: aucune requete SQL par appel d'API tant que rien ne change. */
     @Autowired
-    private RevokedTokenRepository revokedTokens;
-    @Autowired
-    private UserRepository userRepository;
+    private SecurityStateService securityState;
 
     @Override
     public OAuth2TokenValidatorResult validate(Jwt jwt) {
-        if (jwt.getId() == null || revokedTokens.existsById(jwt.getId())) {
+        if (jwt.getId() == null || Boolean.TRUE.equals(securityState.isRevoked(jwt.getId()))) {
             return failure("Jeton revoque: reconnectez-vous");
         }
-        Optional<UserEntity> user = userRepository.findByUsername(jwt.getSubject());
-        if (user.isEmpty() || !user.get().isActive()) {
+        UserSecurityState user = securityState.stateOf(jwt.getSubject());
+        if (user == null || !user.isActive()) {
             return failure("Compte inexistant ou suspendu");
         }
         Object version = jwt.getClaim(TOKEN_VERSION_CLAIM);
-        if (!(version instanceof Number number) || number.intValue() != user.get().getTokenVersion()) {
+        if (!(version instanceof Number number) || number.intValue() != user.tokenVersion()) {
             return failure("Jeton perime (mot de passe ou role modifie): reconnectez-vous");
         }
         return OAuth2TokenValidatorResult.success();

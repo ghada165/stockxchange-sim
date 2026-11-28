@@ -1,45 +1,47 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.cache.SymbolCatalog;
 import com.exchange.matching.exception.MarketClosedException;
-import com.exchange.matching.persistence.entity.SymbolEntity;
-import com.exchange.matching.persistence.repository.SymbolRepository;
+import com.exchange.matching.model.SymbolInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-/** Referentiel des symboles cotes (module Marche). */
+/**
+ * Referentiel des symboles cotes (module Marche).
+ *
+ * Toutes les lectures passent par SymbolCatalog, mis en cache: verifier qu'un
+ * symbole est cote a chaque ordre ne coute plus de requete SQL.
+ */
 @Service
 public class SymbolService {
 
     @Autowired
-    private SymbolRepository repository;
+    private SymbolCatalog catalog;
 
-    @Transactional(readOnly = true)
-    public List<SymbolEntity> list() {
-        return repository.findAllByOrderByCreatedAtAscSymbolAsc();
+    public List<SymbolInfo> list() {
+        return catalog.all();
     }
 
-    @Transactional(readOnly = true)
     public List<String> codes() {
-        return list().stream().map(SymbolEntity::getSymbol).toList();
+        return list().stream().map(SymbolInfo::symbol).toList();
     }
 
     /** @throws IllegalArgumentException si le symbole n'est pas cote */
-    @Transactional(readOnly = true)
-    public SymbolEntity require(String symbol) {
-        return repository.findById(symbol)
+    public SymbolInfo require(String symbol) {
+        return list().stream()
+            .filter(s -> s.symbol().equals(symbol))
+            .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Symbole inconnu: " + symbol));
     }
 
     /** @throws MarketClosedException si la cotation du symbole est suspendue */
-    @Transactional(readOnly = true)
-    public SymbolEntity requireTradable(String symbol) {
-        SymbolEntity entity = require(symbol);
-        if (!entity.isTradable()) {
+    public SymbolInfo requireTradable(String symbol) {
+        SymbolInfo info = require(symbol);
+        if (!info.isTradable()) {
             throw new MarketClosedException("La cotation de " + symbol + " est suspendue");
         }
-        return entity;
+        return info;
     }
 }

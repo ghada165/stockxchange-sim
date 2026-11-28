@@ -1,5 +1,6 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.cache.SymbolCatalog;
 import com.exchange.matching.TestInjection;
 import com.exchange.matching.config.ExchangeProperties;
 import com.exchange.matching.config.MarketSeeder;
@@ -68,6 +69,7 @@ class SymbolAdminServiceTest {
     @Mock private TradingService tradingService;
     @Mock private MarketSeeder marketSeeder;
     @Mock private ActivityLogService activityLog;
+    @Mock private SymbolCatalog symbolCatalog;
 
     private SymbolAdminService service;
     private SymbolEntity apple;
@@ -78,7 +80,7 @@ class SymbolAdminServiceTest {
             List.of(), false, false, null, null);
         TransactionTemplate tx = new TransactionTemplate(mock(PlatformTransactionManager.class));
         service = TestInjection.inject(new SymbolAdminService(), symbolRepository, walletRepository, positionRepository,
-            orderRepository, tradeRepository, tradingService, marketSeeder, activityLog, properties, tx);
+            orderRepository, tradeRepository, tradingService, marketSeeder, activityLog, properties, tx, symbolCatalog);
         apple = new SymbolEntity("AAPL", "Apple Inc.", new BigDecimal("230.00"));
     }
 

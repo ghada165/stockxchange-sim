@@ -1,0 +1,27 @@
+# Cache distribue: un serveur Redis partage par toutes les instances de l'application.
+#   docker compose up -d redis
+#   mvn spring-boot:run -Dspring-boot.run.profiles=redis
+# Interface de consultation (facultative): http://localhost:8001 (RedisInsight)
+#   docker compose --profile tools up -d
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: stockxchange-redis
+    # Cache pur: pas de persistance sur disque, eviction LRU si la memoire est pleine
+    command: ["redis-server", "--save", "", "--appendonly", "no",
+              "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redisinsight:
+    image: redis/redisinsight:2.60
+    profiles: ["tools"]
+    ports:
+      - "8001:5540"
+    depends_on:
+      - redis

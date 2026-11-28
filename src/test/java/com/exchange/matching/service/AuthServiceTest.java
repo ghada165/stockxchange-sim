@@ -1,12 +1,11 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.security.SecurityStateService;
 import com.exchange.matching.TestInjection;
 import com.exchange.matching.config.ExchangeProperties;
 import com.exchange.matching.dto.AuthResponse;
 import com.exchange.matching.dto.ChangePasswordRequest;
 import com.exchange.matching.exception.AccountLockedException;
-import com.exchange.matching.persistence.entity.RevokedTokenEntity;
-import com.exchange.matching.persistence.repository.RevokedTokenRepository;
 import com.exchange.matching.dto.LoginRequest;
 import com.exchange.matching.dto.RegisterRequest;
 import com.exchange.matching.dto.UpdateProfileRequest;
@@ -53,7 +52,7 @@ class AuthServiceTest {
     @Mock private TradingService tradingService;
     @Mock private ActivityLogService activityLog;
     @Mock private AuthenticationManager authenticationManager;
-    @Mock private RevokedTokenRepository revokedTokens;
+    @Mock private SecurityStateService securityState;
 
     @InjectMocks
     private AuthService authService;
@@ -196,14 +195,11 @@ class AuthServiceTest {
     void logout_shouldRevokeTheCurrentToken() {
         Instant expiry = Instant.now().plusSeconds(3600);
         Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject("alice").jti("jti-1").expiresAt(expiry).build();
-        when(revokedTokens.existsById("jti-1")).thenReturn(false);
 
         authService.logout(jwt);
 
-        ArgumentCaptor<RevokedTokenEntity> revoked = ArgumentCaptor.forClass(RevokedTokenEntity.class);
-        verify(revokedTokens).save(revoked.capture());
-        assertThat(revoked.getValue().getJti()).isEqualTo("jti-1");
-        assertThat(revoked.getValue().getExpiresAt()).isEqualTo(expiry);
+        // revoque en base ET dans le cache (@CachePut dans SecurityStateService)
+        verify(securityState).revoke("jti-1", "alice", expiry);
         verify(activityLog).record("alice", ActivityType.LOGOUT, "Deconnexion");
     }
 
@@ -220,6 +216,7 @@ class AuthServiceTest {
         assertThat(alice.getPasswordHash()).isEqualTo("new-hash");
         assertThat(alice.getTokenVersion()).isEqualTo(versionBefore + 1);
         verify(activityLog).record(eq("alice"), eq(ActivityType.PASSWORD_CHANGED), anyString());
+        verify(securityState).accountChanged("alice"); // l'etat de securite en cache est oublie
     }
 
     @Test

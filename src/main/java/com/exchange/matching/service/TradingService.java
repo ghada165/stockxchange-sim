@@ -1,5 +1,9 @@
 package com.exchange.matching.service;
 
+import org.springframework.cache.annotation.Cacheable;
+import com.exchange.matching.model.SymbolInfo;
+import com.exchange.matching.cache.MarketDataCache;
+import com.exchange.matching.cache.CacheNames;
 import com.exchange.matching.config.ExchangeProperties;
 import com.exchange.matching.exception.ForbiddenOperationException;
 import com.exchange.matching.exception.MarketClosedException;
@@ -14,7 +18,6 @@ import com.exchange.matching.exception.OrderNotFoundException;
 import com.exchange.matching.model.*;
 import com.exchange.matching.persistence.entity.OrderEntity;
 import com.exchange.matching.persistence.entity.PositionEntity;
-import com.exchange.matching.persistence.entity.SymbolEntity;
 import com.exchange.matching.persistence.entity.TradeEntity;
 import com.exchange.matching.persistence.entity.WalletEntity;
 import com.exchange.matching.persistence.repository.OrderRepository;
@@ -78,6 +81,8 @@ public class TradingService {
     private PositionRepository positionRepository;
     @Autowired
     private MarketBroadcaster broadcaster;
+    @Autowired
+    private MarketDataCache marketDataCache;
     @Autowired
     private ExchangeProperties properties;
     @Autowired
@@ -375,19 +380,24 @@ public class TradingService {
         return tradeRepository.findTop50BySymbolOrderByExecutedAtDesc(symbol);
     }
 
+    /**
+     * Resume de tous les symboles. Appele par chaque navigateur a chaque evenement
+     * de marche: mis en cache, et vide par MarketDataCache a chaque ordre.
+     */
+    @Cacheable(cacheNames = CacheNames.MARKET_SUMMARIES, key = "'all'")
     @Transactional(readOnly = true)
     public List<MarketSummaryResponse> getMarketSummaries() {
         List<MarketSummaryResponse> summaries = new ArrayList<>();
-        for (SymbolEntity listed : symbolService.list()) {
-            String symbol = listed.getSymbol();
+        for (SymbolInfo listed : symbolService.list()) {
+            String symbol = listed.symbol();
             BigDecimal lastPrice = tradeRepository.findTopBySymbolOrderByExecutedAtDesc(symbol)
                 .map(TradeEntity::getPrice)
                 .orElse(null);
             summaries.add(matchingEngine.readBook(symbol, (OrderBook book) -> new MarketSummaryResponse(
                 symbol,
-                listed.getName(),
-                listed.getStatus(),
-                listed.getReferencePrice(),
+                listed.name(),
+                listed.status(),
+                listed.referencePrice(),
                 lastPrice,
                 book.bestBid().orElse(null),
                 book.bestAsk().orElse(null)
@@ -452,6 +462,8 @@ public class TradingService {
     }
 
     private void broadcast(String symbol, List<Trade> trades) {
+        // D'abord invalider le cache: un client qui relit apres l'evenement doit voir le nouvel etat.
+        marketDataCache.marketChanged(symbol, !trades.isEmpty());
         for (Trade trade : trades) {
             broadcaster.publish(new MarketEvent.TradeExecuted(TradeResponse.from(trade)));
         }

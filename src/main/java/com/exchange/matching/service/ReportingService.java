@@ -1,5 +1,7 @@
 package com.exchange.matching.service;
 
+import org.springframework.cache.annotation.Cacheable;
+import com.exchange.matching.cache.CacheNames;
 import com.exchange.matching.dto.CandleResponse;
 import com.exchange.matching.dto.MyTradeResponse;
 import com.exchange.matching.dto.SymbolStatsResponse;
@@ -41,7 +43,12 @@ public class ReportingService {
     @Autowired
     private SymbolService symbolService;
 
-    /** Historique de prix en chandeliers OHLC. */
+    /**
+     * Historique de prix en chandeliers OHLC. Mis en cache par symbole et
+     * intervalle; vide a chaque execution sur ce symbole (MarketDataCache).
+     */
+    @Cacheable(cacheNames = CacheNames.CANDLES,
+        key = "T(com.exchange.matching.cache.MarketDataCache).candleKey(#symbol, #interval)")
     public List<CandleResponse> candles(String symbol, String interval) {
         symbolService.require(symbol);
         Duration[] config = INTERVALS.get(interval);
@@ -56,7 +63,11 @@ public class ReportingService {
         return CandleAggregator.aggregate(points, config[0]);
     }
 
-    /** Statistiques d'un symbole sur les dernieres 24 h. */
+    /**
+     * Statistiques d'un symbole sur les dernieres 24 h: une requete d'agregation
+     * SQL + 2 lectures. Mis en cache par symbole; vide a chaque execution.
+     */
+    @Cacheable(cacheNames = CacheNames.SYMBOL_STATS, key = "#symbol")
     public SymbolStatsResponse stats(String symbol) {
         symbolService.require(symbol);
         Instant since = Instant.now().minus(STATS_PERIOD);

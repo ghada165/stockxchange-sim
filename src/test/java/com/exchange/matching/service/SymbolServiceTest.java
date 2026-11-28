@@ -2,8 +2,8 @@ package com.exchange.matching.service;
 
 import com.exchange.matching.exception.MarketClosedException;
 import com.exchange.matching.model.AccountStatus;
-import com.exchange.matching.persistence.entity.SymbolEntity;
-import com.exchange.matching.persistence.repository.SymbolRepository;
+import com.exchange.matching.cache.SymbolCatalog;
+import com.exchange.matching.model.SymbolInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,7 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,18 +20,19 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class SymbolServiceTest {
 
+    /** Le referentiel mis en cache: SymbolService ne lit plus jamais la base lui-meme. */
     @Mock
-    private SymbolRepository repository;
+    private SymbolCatalog catalog;
 
     @InjectMocks
     private SymbolService service;
 
-    private final SymbolEntity apple = new SymbolEntity("AAPL", "Apple Inc.", new BigDecimal("230"));
+    private final SymbolInfo apple = new SymbolInfo("AAPL", "Apple Inc.", new BigDecimal("230"), AccountStatus.ACTIVE);
 
     @Test
     void list_shouldReturnSymbolsInListingOrder() {
-        SymbolEntity tesla = new SymbolEntity("TSLA", "Tesla", new BigDecimal("250"));
-        when(repository.findAllByOrderByCreatedAtAscSymbolAsc()).thenReturn(List.of(apple, tesla));
+        SymbolInfo tesla = new SymbolInfo("TSLA", "Tesla", new BigDecimal("250"), AccountStatus.ACTIVE);
+        when(catalog.all()).thenReturn(List.of(apple, tesla));
 
         assertThat(service.list()).containsExactly(apple, tesla);
         assertThat(service.codes()).containsExactly("AAPL", "TSLA");
@@ -40,21 +40,21 @@ class SymbolServiceTest {
 
     @Test
     void list_whenNoSymbol_shouldReturnEmpty() {
-        when(repository.findAllByOrderByCreatedAtAscSymbolAsc()).thenReturn(List.of());
+        when(catalog.all()).thenReturn(List.of());
 
         assertThat(service.codes()).isEmpty();
     }
 
     @Test
     void require_whenExists_shouldReturnSymbol() {
-        when(repository.findById("AAPL")).thenReturn(Optional.of(apple));
+        when(catalog.all()).thenReturn(List.of(apple));
 
-        assertThat(service.require("AAPL")).isSameAs(apple);
+        assertThat(service.require("AAPL")).isEqualTo(apple);
     }
 
     @Test
     void require_whenUnknown_shouldThrow() {
-        when(repository.findById("XXX")).thenReturn(Optional.empty());
+        when(catalog.all()).thenReturn(List.of(apple));
 
         assertThatThrownBy(() -> service.require("XXX"))
             .isInstanceOf(IllegalArgumentException.class)
@@ -63,15 +63,14 @@ class SymbolServiceTest {
 
     @Test
     void requireTradable_whenActive_shouldReturnSymbol() {
-        when(repository.findById("AAPL")).thenReturn(Optional.of(apple));
+        when(catalog.all()).thenReturn(List.of(apple));
 
-        assertThat(service.requireTradable("AAPL")).isSameAs(apple);
+        assertThat(service.requireTradable("AAPL")).isEqualTo(apple);
     }
 
     @Test
     void requireTradable_whenSuspended_shouldThrowMarketClosed() {
-        apple.setStatus(AccountStatus.SUSPENDED);
-        when(repository.findById("AAPL")).thenReturn(Optional.of(apple));
+        when(catalog.all()).thenReturn(List.of(new SymbolInfo("AAPL", "Apple Inc.", new BigDecimal("230"), AccountStatus.SUSPENDED)));
 
         assertThatThrownBy(() -> service.requireTradable("AAPL"))
             .isInstanceOf(MarketClosedException.class)

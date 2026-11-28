@@ -1,10 +1,10 @@
 package com.exchange.matching.config;
 
+import com.exchange.matching.model.SymbolInfo;
 import com.exchange.matching.dto.PlaceOrderRequest;
 import com.exchange.matching.engine.MatchingEngine;
 import com.exchange.matching.model.OrderSide;
 import com.exchange.matching.model.OrderType;
-import com.exchange.matching.persistence.entity.SymbolEntity;
 import com.exchange.matching.service.SymbolService;
 import com.exchange.matching.service.TradingService;
 import org.slf4j.Logger;
@@ -48,9 +48,9 @@ public class MarketSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        for (SymbolEntity symbol : symbolService.list()) {
+        for (SymbolInfo symbol : symbolService.list()) {
             if (symbol.isTradable()) {
-                seed(symbol.getSymbol(), symbol.getReferencePrice());
+                seed(symbol.symbol(), symbol.referencePrice());
             }
         }
     }

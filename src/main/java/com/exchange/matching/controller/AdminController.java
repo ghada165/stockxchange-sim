@@ -1,5 +1,7 @@
 package com.exchange.matching.controller;
 
+import com.exchange.matching.service.CacheAdminService;
+import com.exchange.matching.dto.CacheOverviewResponse;
 import com.exchange.matching.config.OpenApiConfig;
 import com.exchange.matching.dto.ActivityLogResponse;
 import com.exchange.matching.dto.AdminOverviewResponse;
@@ -44,6 +46,8 @@ public class AdminController {
     private MarketHoursService marketHours;
     @Autowired
     private ActivityLogService activityLog;
+    @Autowired
+    private CacheAdminService cacheAdminService;
 
     @GetMapping("/overview")
     @Operation(summary = "Tableau de bord", description = "Utilisateurs, symboles, ordres actifs, volume 24 h, etat du marche.")
@@ -102,6 +106,18 @@ public class AdminController {
     public MarketStatusResponse updateMarketHours(Authentication authentication,
                                                   @Valid @RequestBody MarketHoursRequest request) {
         return marketHours.update(request, authentication.getName());
+    }
+
+    @GetMapping("/caches")
+    @Operation(summary = "Etat des caches", description = "Mode (local ou Redis), hits et misses de chaque cache, cache de second niveau d'Hibernate.")
+    public CacheOverviewResponse caches() {
+        return cacheAdminService.overview();
+    }
+
+    @DeleteMapping("/caches")
+    @Operation(summary = "Vider tous les caches", description = "Les donnees seront relues en base a la prochaine demande.")
+    public CacheOverviewResponse clearCaches(Authentication authentication) {
+        return cacheAdminService.clearAll(authentication.getName());
     }
 
     @GetMapping("/logs")

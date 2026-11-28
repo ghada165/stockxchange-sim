@@ -1,5 +1,6 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.cache.MarketDataCache;
 import com.exchange.matching.TestInjection;
 import com.exchange.matching.config.ExchangeProperties;
 import com.exchange.matching.dto.MarketSummaryResponse;
@@ -22,7 +23,7 @@ import com.exchange.matching.model.OrderType;
 import com.exchange.matching.model.Role;
 import com.exchange.matching.persistence.entity.OrderEntity;
 import com.exchange.matching.persistence.entity.PositionEntity;
-import com.exchange.matching.persistence.entity.SymbolEntity;
+import com.exchange.matching.model.SymbolInfo;
 import com.exchange.matching.persistence.entity.TradeEntity;
 import com.exchange.matching.persistence.entity.UserEntity;
 import com.exchange.matching.persistence.entity.WalletEntity;
@@ -84,6 +85,7 @@ class TradingServiceTest {
     @Mock private MarketHoursService marketHours;
     @Mock private UserRepository userRepository;
     @Mock private ActivityLogService activityLog;
+    @Mock private MarketDataCache marketDataCache;
 
     private MatchingEngine engine;
     private TradingService service;
@@ -101,9 +103,9 @@ class TradingServiceTest {
             List.of(), false, false, null, null);
         service = TestInjection.inject(new TradingService(), engine, orderRepository, tradeRepository, walletRepository,
             positionRepository, broadcaster, properties, new TransactionTemplate(mock(PlatformTransactionManager.class)),
-            symbolService, marketHours, userRepository, activityLog);
+            symbolService, marketHours, userRepository, activityLog, marketDataCache);
 
-        SymbolEntity apple = new SymbolEntity(AAPL, "Apple Inc.", new BigDecimal("230.00"));
+        SymbolInfo apple = new SymbolInfo(AAPL, "Apple Inc.", new BigDecimal("230.00"), AccountStatus.ACTIVE);
         when(symbolService.require(AAPL)).thenReturn(apple);
         when(symbolService.requireTradable(AAPL)).thenReturn(apple);
         when(symbolService.codes()).thenReturn(List.of(AAPL, "TSLA"));

@@ -1,5 +1,6 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.security.SecurityStateService;
 import com.exchange.matching.TestInjection;
 import com.exchange.matching.dto.AdminOverviewResponse;
 import com.exchange.matching.dto.AdminUserResponse;
@@ -50,13 +51,14 @@ class AdminServiceTest {
     @Mock private MarketHoursService marketHours;
     @Mock private ActivityLogService activityLog;
     @Mock private TradingService tradingService;
+    @Mock private SecurityStateService securityState;
 
     private AdminService adminService;
 
     @BeforeEach
     void setUp() {
         adminService = TestInjection.inject(new AdminService(), userRepository, walletRepository, orderRepository,
-            symbolRepository, reportingService, marketHours, activityLog, tradingService,
+            symbolRepository, reportingService, marketHours, activityLog, tradingService, securityState,
             new TransactionTemplate(mock(PlatformTransactionManager.class)));
     }
 
@@ -120,6 +122,7 @@ class AdminServiceTest {
         assertThat(bob.getStatus()).isEqualTo(AccountStatus.SUSPENDED);
         assertThat(result.status()).isEqualTo(AccountStatus.SUSPENDED);
         verify(activityLog).record("admin", ActivityType.USER_STATUS_CHANGED, "bob -> SUSPENDED");
+        verify(securityState).accountChanged("bob"); // le cache de securite est vide: le jeton de bob est refuse tout de suite
     }
 
     @Test

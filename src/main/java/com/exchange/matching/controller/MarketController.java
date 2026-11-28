@@ -1,5 +1,8 @@
 package com.exchange.matching.controller;
 
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
+import com.exchange.matching.config.HttpCacheConfig;
 import com.exchange.matching.dto.CandleResponse;
 import com.exchange.matching.dto.MarketStatusResponse;
 import com.exchange.matching.dto.MarketSummaryResponse;
@@ -37,45 +40,50 @@ public class MarketController {
     /** GET /api/market/status : marche ouvert ou ferme, et ses horaires. */
     @GetMapping("/status")
     @Operation(summary = "Etat du marche", description = "Ouvert ou ferme, horaires et jours d'ouverture.")
-    public MarketStatusResponse status() {
-        return marketHours.status();
+    public ResponseEntity<MarketStatusResponse> status() {
+        return cached(marketHours.status(), HttpCacheConfig.MARKET_HOURS);
     }
 
     /** GET /api/market/symbols : symboles cotes avec statut, dernier prix et meilleurs prix. */
     @GetMapping("/symbols")
     @Operation(summary = "Symboles cotes", description = "Statut, dernier prix et meilleurs prix achat / vente.")
-    public List<MarketSummaryResponse> symbols() {
-        return tradingService.getMarketSummaries();
+    public ResponseEntity<List<MarketSummaryResponse>> symbols() {
+        return cached(tradingService.getMarketSummaries(), HttpCacheConfig.LIVE);
     }
 
     /** GET /api/market/{symbol}/orderbook : carnet d'ordres agrege par niveau de prix. */
     @GetMapping("/{symbol}/orderbook")
     @Operation(summary = "Carnet d'ordres", description = "Agrege par niveau de prix.")
-    public OrderBookResponse orderBook(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol) {
-        return tradingService.getOrderBookSnapshot(symbol);
+    public ResponseEntity<OrderBookResponse> orderBook(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol) {
+        return cached(tradingService.getOrderBookSnapshot(symbol), HttpCacheConfig.LIVE);
     }
 
     /** GET /api/market/{symbol}/trades : 50 dernieres transactions (historique par symbole). */
     @GetMapping("/{symbol}/trades")
     @Operation(summary = "Dernieres transactions", description = "50 dernieres executions sur le symbole.")
-    public List<TradeResponse> recentTrades(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol) {
-        return tradingService.getRecentTrades(symbol).stream()
+    public ResponseEntity<List<TradeResponse>> recentTrades(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol) {
+        return cached(tradingService.getRecentTrades(symbol).stream()
             .map(TradeResponse::from)
-            .toList();
+            .toList(), HttpCacheConfig.LIVE);
     }
 
     /** GET /api/market/{symbol}/candles?interval=1m : historique de prix (1m, 5m, 15m, 1h). */
     @GetMapping("/{symbol}/candles")
     @Operation(summary = "Historique de prix", description = "Chandeliers OHLC: 1m, 5m, 15m ou 1h.")
-    public List<CandleResponse> candles(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol,
+    public ResponseEntity<List<CandleResponse>> candles(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol,
                                         @Parameter(description = "1m, 5m, 15m ou 1h") @RequestParam(defaultValue = "1m") String interval) {
-        return reportingService.candles(symbol, interval);
+        return cached(reportingService.candles(symbol, interval), HttpCacheConfig.CANDLES);
     }
 
     /** GET /api/market/{symbol}/stats : volume, prix moyen, plus haut, plus bas sur 24 h. */
     @GetMapping("/{symbol}/stats")
     @Operation(summary = "Statistiques 24 h", description = "Volume, prix moyen pondere, plus haut, plus bas, variation.")
-    public SymbolStatsResponse stats(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol) {
-        return reportingService.stats(symbol);
+    public ResponseEntity<SymbolStatsResponse> stats(@Parameter(description = "Code du symbole", example = "AAPL") @PathVariable String symbol) {
+        return cached(reportingService.stats(symbol), HttpCacheConfig.STATS);
+    }
+
+    /** Reponse 200 avec son en-tete Cache-Control (l'ETag est ajoute par le filtre HTTP). */
+    private static <T> ResponseEntity<T> cached(T body, CacheControl cacheControl) {
+        return ResponseEntity.ok().cacheControl(cacheControl).body(body);
     }
 }

@@ -12,6 +12,10 @@ import java.util.stream.Collectors;
 
 /** Heures d'ouverture du marche, modifiables par un administrateur (ligne unique id = 1). */
 @Entity
+// Cache de second niveau d'Hibernate (local, partage par toutes les sessions JPA de l'instance):
+// entite lue souvent, modifiee rarement. READ_WRITE: Hibernate met a jour le cache a chaque ecriture.
+@jakarta.persistence.Cacheable
+@org.hibernate.annotations.Cache(usage = org.hibernate.annotations.CacheConcurrencyStrategy.READ_WRITE)
 @Table(name = "market_settings")
 public class MarketSettingsEntity {
 

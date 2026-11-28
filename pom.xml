@@ -78,6 +78,34 @@
             <artifactId>spring-boot-starter-websocket</artifactId>
         </dependency>
 
+        <!-- Cache: abstraction Spring Cache (@Cacheable, @CacheEvict...) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+
+        <!-- Cache LOCAL en memoire (monolithe / full-stack): Caffeine, TTL + taille max -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- Cache LOCAL de second niveau d'Hibernate (entites JPA), via JCache + Caffeine -->
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-jcache</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>jcache</artifactId>
+        </dependency>
+
+        <!-- Cache DISTRIBUE (microservices, plusieurs instances): Redis (client Lettuce) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
         <!-- Securite: authentification JWT + roles (Trader / Admin) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

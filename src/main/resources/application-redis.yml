@@ -1,0 +1,16 @@
+# Profil "redis": mode MICROSERVICES / plusieurs instances.
+# Lancement: mvn spring-boot:run -Dspring-boot.run.profiles=redis
+# (Redis doit tourner: docker compose up -d redis)
+exchange:
+  cache:
+    mode: redis            # cache applicatif partage dans Redis par toutes les instances
+
+spring:
+  jpa:
+    properties:
+      hibernate:
+        cache:
+          # Le cache de second niveau d'Hibernate est LOCAL a chaque instance: avec
+          # plusieurs instances, une instance garderait une entite perimee modifiee
+          # par une autre. On le coupe; le cache partage est Redis.
+          use_second_level_cache: false

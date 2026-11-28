@@ -8,6 +8,10 @@ import java.time.Instant;
 
 /** Action cotee sur la plateforme (referentiel du module Marche). */
 @Entity
+// Cache de second niveau d'Hibernate (local, partage par toutes les sessions JPA de l'instance):
+// entite lue souvent, modifiee rarement. READ_WRITE: Hibernate met a jour le cache a chaque ecriture.
+@jakarta.persistence.Cacheable
+@org.hibernate.annotations.Cache(usage = org.hibernate.annotations.CacheConcurrencyStrategy.READ_WRITE)
 @Table(name = "symbols")
 public class SymbolEntity {
 

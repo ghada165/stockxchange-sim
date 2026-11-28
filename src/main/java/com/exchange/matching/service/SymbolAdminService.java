@@ -1,5 +1,6 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.cache.SymbolCatalog;
 import com.exchange.matching.config.ExchangeProperties;
 import com.exchange.matching.config.MarketSeeder;
 import com.exchange.matching.dto.CreateSymbolRequest;
@@ -40,6 +41,8 @@ public class SymbolAdminService {
 
     @Autowired
     private SymbolRepository symbolRepository;
+    @Autowired
+    private SymbolCatalog symbolCatalog;
     @Autowired
     private WalletRepository walletRepository;
     @Autowired
@@ -104,6 +107,8 @@ public class SymbolAdminService {
                 + ") a " + symbol.getReferencePrice().toPlainString() + " $");
             return symbol;
         });
+        // Vider le referentiel AVANT l'amorcage: le teneur de marche doit deja voir le nouveau symbole.
+        symbolCatalog.evictAll();
         marketSeeder.seed(created.getSymbol(), created.getReferencePrice());
         return summaryOf(created.getSymbol());
     }
@@ -127,6 +132,7 @@ public class SymbolAdminService {
             activityLog.record(admin, ActivityType.SYMBOL_UPDATED, symbol + ": " + entity.getName()
                 + ", reference " + request.referencePrice().toPlainString() + " $");
         });
+        symbolCatalog.evictAll(); // apres le commit: la lecture suivante voit la nouvelle version
         return summaryOf(symbol);
     }
 
@@ -142,6 +148,7 @@ public class SymbolAdminService {
             symbolRepository.save(entity);
             activityLog.record(admin, ActivityType.SYMBOL_STATUS_CHANGED, symbol + " -> " + status);
         });
+        symbolCatalog.evictAll(); // apres le commit: la lecture suivante voit la nouvelle version
         return summaryOf(symbol);
     }
 
@@ -186,6 +193,7 @@ public class SymbolAdminService {
             symbolRepository.deleteById(symbol);
             activityLog.record(admin, ActivityType.SYMBOL_DELETED, symbol + " (" + entity.getName() + ") retire de la cote");
         });
+        symbolCatalog.evictAll();
     }
 
     // ------------------------------------------------------------------
@@ -210,6 +218,7 @@ public class SymbolAdminService {
             s.setStatus(status);
             symbolRepository.save(s);
         }));
+        symbolCatalog.evictAll(); // la suspension doit bloquer les ordres tout de suite
     }
 
     private MarketSummaryResponse summaryOf(String symbol) {

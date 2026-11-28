@@ -1,5 +1,6 @@
 package com.exchange.matching.service;
 
+import com.exchange.matching.security.SecurityStateService;
 import com.exchange.matching.dto.AdminOverviewResponse;
 import com.exchange.matching.dto.AdminUserResponse;
 import com.exchange.matching.exception.ForbiddenOperationException;
@@ -47,6 +48,8 @@ public class AdminService {
     private TradingService tradingService;
     @Autowired
     private TransactionTemplate transactionTemplate;
+    @Autowired
+    private SecurityStateService securityState;
 
     public AdminOverviewResponse overview() {
         List<SymbolEntity> symbols = symbolRepository.findAll();
@@ -92,6 +95,8 @@ public class AdminService {
             }
             activityLog.record(admin, ActivityType.USER_STATUS_CHANGED, username + " -> " + status);
         });
+        // Apres le commit: le cache de securite et le profil de ce compte sont relus en base.
+        securityState.accountChanged(username);
         return userView(username);
     }
 
@@ -118,6 +123,8 @@ public class AdminService {
             }
             activityLog.record(admin, ActivityType.USER_ROLE_CHANGED, username + ": " + previous + " -> " + role);
         });
+        // Apres le commit: le cache de securite et le profil de ce compte sont relus en base.
+        securityState.accountChanged(username);
         return userView(username);
     }
 
@@ -129,6 +136,8 @@ public class AdminService {
             user.registerSuccessfulLogin();
             activityLog.record(admin, ActivityType.USER_STATUS_CHANGED, username + " deverrouille");
         });
+        // Apres le commit: le cache de securite et le profil de ce compte sont relus en base.
+        securityState.accountChanged(username);
         return userView(username);
     }
 

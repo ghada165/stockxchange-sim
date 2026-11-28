@@ -10,6 +10,7 @@ diffusion WebSocket du carnet d'ordres, avec un front Next.js.
 - **Front** : Next.js 16, React 19, Tailwind CSS 4, STOMP sur SockJS
 - **Tests** : JUnit 5, Mockito, MockMvc, AssertJ (168 tests : controllers, services, moteur, intégration)
 - **Documentation API** : Swagger UI / OpenAPI 3 (springdoc-openapi)
+- **Cache** : Spring Cache + Caffeine (local), cache de second niveau Hibernate (JCache), Redis (distribué), ETag / Cache-Control (HTTP), cache du navigateur
 
 ## Lancer le projet
 
@@ -116,6 +117,51 @@ Architecture du cours *Authentification dans Spring Boot avec Spring Security* :
   toute route non déclarée est refusée (`denyAll`).
 - Il reste toujours au moins un administrateur actif ; un admin ne peut modifier ni son rôle ni son statut.
 
+## Cache des données
+Toutes les lectures fréquentes passent par l'abstraction **Spring Cache** (`@Cacheable`, `@CachePut`,
+`@CacheEvict`) ; le moteur de cache se choisit par configuration, sans changer le code métier.
+
+| Niveau | Mécanisme | Où |
+|---|---|---|
+| Application, **local** (monolithe / full-stack) | Caffeine en mémoire : TTL + taille max par cache, statistiques | `config/CacheConfig` (`exchange.cache.mode=local`, défaut) |
+| Entités JPA, **local** | Cache de second niveau Hibernate (JCache + Caffeine) sur `SymbolEntity`, `MarketSettingsEntity` | `@Cache(READ_WRITE)`, `application.conf` |
+| Application, **distribué** (microservices / plusieurs instances) | Redis : valeurs en JSON typé, TTL par cache, préfixe de clés | profil `redis` (`application-redis.yml`) |
+| HTTP | `ETag` (réponse 304 si rien n'a changé) + `Cache-Control` par route ; `no-store` sur les données privées | `config/HttpCacheConfig`, `MarketController` |
+| Navigateur | Cache mémoire avec TTL et requêtes partagées, vidé par les événements WebSocket | `stockxchange-front/lib/clientCache.ts` |
+
+| Cache | Contenu | TTL | Vidé quand |
+|---|---|---|---|
+| `symbols` | catalogue des symboles (`SymbolInfo`) | 10 min | création, modification, suspension, suppression d'un symbole |
+| `marketSummaries` | résumé du marché | 30 s | chaque ordre / annulation / trade |
+| `symbolStats`, `candles` | statistiques et chandeliers d'un symbole | 30 s / 1 min | trade sur ce symbole |
+| `userSecurity` | statut, rôle, version des jetons | 5 min | suspension, rôle, déverrouillage, mot de passe |
+| `revokedTokens` | jetons révoqués (`jti`) | 1 h | écrit à la déconnexion (`@CachePut`) |
+| `userProfiles` | profil de l'utilisateur | 10 min | mis à jour par `@CachePut` |
+
+- **Cohérence** : le cache est vidé à chaque écriture ; le TTL n'est qu'un filet de sécurité.
+  Les mises à jour du cache sont appliquées **après le commit** (`TransactionAwareCacheManagerProxy`).
+- **Sécurité** : une suspension ou un changement de mot de passe vide `userSecurity` : le jeton est refusé
+  dès la requête suivante. Avec plusieurs instances, il faut le mode Redis (un cache local ne verrait pas
+  la suspension faite sur une autre instance).
+- **Panne de Redis** : l'erreur est journalisée et la lecture se fait en base (`LoggingCacheErrorHandler`).
+- **Supervision** : `GET /api/admin/caches` (taille, hits, misses, taux de réussite, cache Hibernate) et
+  `DELETE /api/admin/caches` ; section « Caches » de la page Admin.
+
+### Mode distribué (Redis)
+```bash
+docker compose up -d redis
+mvn spring-boot:run -Dspring-boot.run.profiles=redis
+```
+Deux instances qui partagent la base et le cache (fichier H2 en mode serveur automatique) :
+```bash
+mvn -DskipTests package
+DB="jdbc:h2:file:./data/exchange;AUTO_SERVER=TRUE"
+java -jar target/matching-engine-0.1.0-SNAPSHOT.jar --spring.profiles.active=redis --spring.datasource.url="$DB" --server.port=8080
+java -jar target/matching-engine-0.1.0-SNAPSHOT.jar --spring.profiles.active=redis --spring.datasource.url="$DB" --server.port=8081 --exchange.seed-market=false
+```
+Une suspension faite sur le port 8080 est visible immédiatement sur le port 8081.
+Tests Redis : `mvn test -Dredis.tests=true` (Redis lancé).
+
 ## Fonctionnalités du moteur
 - **Ordre MARKET protégé** : prix plafonné au pire niveau du carnet au moment
   de l'envoi, pour qu'un acheteur ne dépense jamais plus que ce qui a été bloqué
@@ -180,7 +226,8 @@ src/main/java/com/exchange/matching/
 ├── dto/          Records d'entrée/sortie de l'API
 ├── event/        MarketEvent (sealed), MarketBroadcaster (WebSocket)
 ├── persistence/  Entités JPA + repositories
-├── config/       Sécurité JWT + CORS, Swagger (OpenApiConfig), WebSocket, données initiales, chargement du carnet, teneur de marché, propriétés
+├── cache/        Noms et propriétés des caches, SymbolCatalog, MarketDataCache
+├── config/       Cache (CacheConfig, HttpCacheConfig), sécurité JWT + CORS, Swagger (OpenApiConfig), WebSocket, données initiales, chargement du carnet, teneur de marché, propriétés
 └── exception/    Exceptions métier
 stockxchange-front/   Interface Next.js
 ```

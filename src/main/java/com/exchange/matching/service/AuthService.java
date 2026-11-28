@@ -1,5 +1,9 @@
 package com.exchange.matching.service;
 
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CachePut;
+import com.exchange.matching.security.SecurityStateService;
+import com.exchange.matching.cache.CacheNames;
 import com.exchange.matching.config.ExchangeProperties;
 import com.exchange.matching.dto.AuthResponse;
 import com.exchange.matching.dto.ChangePasswordRequest;
@@ -12,9 +16,7 @@ import com.exchange.matching.exception.AuthenticationFailedException;
 import com.exchange.matching.exception.ForbiddenOperationException;
 import com.exchange.matching.model.ActivityType;
 import com.exchange.matching.model.Role;
-import com.exchange.matching.persistence.entity.RevokedTokenEntity;
 import com.exchange.matching.persistence.entity.UserEntity;
-import com.exchange.matching.persistence.repository.RevokedTokenRepository;
 import com.exchange.matching.persistence.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -47,7 +49,7 @@ public class AuthService {
     @Autowired
     private UserRepository userRepository;
     @Autowired
-    private RevokedTokenRepository revokedTokens;
+    private SecurityStateService securityState;
     @Autowired
     private AuthenticationManager authenticationManager;
     @Autowired
@@ -124,13 +126,14 @@ public class AuthService {
     }
 
     /**
-     * Deconnexion: le jeton courant est ajoute a la liste de revocation. Il sera
-     * refuse par TokenRevocationValidator jusqu'a son expiration naturelle.
+     * Deconnexion: le jeton courant est ajoute a la liste de revocation (en base
+     * ET dans le cache). Il sera refuse par TokenRevocationValidator jusqu'a son
+     * expiration naturelle.
      */
     @Transactional
     public void logout(Jwt jwt) {
-        if (jwt.getId() != null && !revokedTokens.existsById(jwt.getId())) {
-            revokedTokens.save(new RevokedTokenEntity(jwt.getId(), jwt.getSubject(), jwt.getExpiresAt()));
+        if (jwt.getId() != null) {
+            securityState.revoke(jwt.getId(), jwt.getSubject(), jwt.getExpiresAt());
         }
         activityLog.record(jwt.getSubject(), ActivityType.LOGOUT, "Deconnexion");
     }
@@ -153,15 +156,21 @@ public class AuthService {
         }
         UserEntity user = requireUser(username);
         user.changePassword(passwordEncoder.encode(request.newPassword()));
+        // Version de jeton changee: l'etat en cache est vide (apres le commit) pour que les anciens jetons soient refuses.
+        securityState.accountChanged(username);
         activityLog.record(username, ActivityType.PASSWORD_CHANGED, "Mot de passe modifie, jetons existants invalides");
         return tokenService.issue(user);
     }
 
+    /** Profil de l'utilisateur, mis en cache (GET /api/auth/me est appele a chaque chargement de page). */
+    @Cacheable(cacheNames = CacheNames.USER_PROFILES, key = "#username")
     @Transactional(readOnly = true)
     public UserProfileResponse profile(String username) {
         return UserProfileResponse.from(requireUser(username));
     }
 
+    /** Modification du profil: @CachePut remplace l'entree du cache par le profil renvoye. */
+    @CachePut(cacheNames = CacheNames.USER_PROFILES, key = "#username")
     @Transactional
     public UserProfileResponse updateProfile(String username, UpdateProfileRequest request) {
         UserEntity user = requireUser(username);

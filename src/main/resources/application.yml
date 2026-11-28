@@ -25,7 +25,30 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        # Statistiques Hibernate: compte des requetes et des hits du cache de second niveau
+        # (affichees par GET /api/admin/caches).
+        generate_statistics: true
+        # Cache de second niveau (L2), LOCAL a l'instance: JCache avec Caffeine comme moteur.
+        # Reglages des regions (taille, expiration): src/main/resources/application.conf
+        cache:
+          use_second_level_cache: true
+          region:
+            factory_class: jcache
+        javax:
+          cache:
+            provider: com.github.benmanes.caffeine.jcache.spi.CaffeineCachingProvider
+            missing_cache_strategy: create
     show-sql: false
+
+  # Redis: utilise seulement en mode de cache distribue (profil "redis").
+  # Le client Lettuce ne se connecte qu'au premier usage: rien ne se passe en mode local.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+      repositories:
+        enabled: false    # Redis sert de cache, pas de base pour des repositories Spring Data
 
   flyway:
     enabled: true
@@ -71,6 +94,21 @@ exchange:
     lock-duration: 15m
     admin-password: ${EXCHANGE_SECURITY_ADMIN_PASSWORD:admin123}
 
+  # Cache applicatif (abstraction Spring Cache, voir CacheConfig)
+  cache:
+    mode: local             # local = Caffeine en memoire (une instance) | redis = cache partage (profil "redis")
+    maximum-size: 10000     # entrees max par cache en mode local (les moins utilisees sont evincees)
+    default-ttl: 10m
+    ttl:                    # duree de vie par cache: un filet de securite, chaque cache est aussi vide a chaque changement
+      symbols: 10m
+      marketSummaries: 30s
+      symbolStats: 30s
+      candles: 1m
+      userSecurity: 5m
+      revokedTokens: 1h
+      userProfiles: 10m
+    key-prefix: "stockxchange:"
+
 # Documentation Swagger: http://localhost:8080/swagger-ui.html
 springdoc:
   swagger-ui:
@@ -80,8 +118,10 @@ springdoc:
     persist-authorization: true   # garde le jeton "Authorize" apres un rafraichissement
 
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 logging:
   level:
     com.exchange.matching: DEBUG
+    # Avec generate_statistics, Hibernate ecrit un resume par session: trop verbeux
+    org.hibernate.engine.internal.StatisticalLoggingSessionEventListener: WARN
