@@ -326,9 +326,12 @@ class TradingServiceTest {
     // ------------------------------------------------------------------
 
     private void stubStops() {
-        when(orderRepository.findBySymbolAndTypeAndStatus(anyString(), any(), any())).thenAnswer(i -> orders.values().stream()
-            .filter(o -> o.getSymbol().equals(i.getArgument(0)) && o.getType() == i.getArgument(1)
-                && o.getStatus() == i.getArgument(2))
+        when(orderRepository.findReachedStops(anyString(), any())).thenAnswer(i -> orders.values().stream()
+            .filter(o -> o.getSymbol().equals(i.getArgument(0)) && o.getType() == OrderType.STOP
+                && o.getStatus() == OrderStatus.OPEN
+                && (o.getSide() == OrderSide.BUY
+                    ? o.getPrice().compareTo(i.getArgument(1)) <= 0
+                    : o.getPrice().compareTo(i.getArgument(1)) >= 0))
             .toList());
         when(orderRepository.switchStatus(anyString(), any(), any())).thenAnswer(i -> {
             OrderEntity o = orders.get(i.<String>getArgument(0));
@@ -369,6 +372,35 @@ class TradingServiceTest {
         assertThat(orders.get(stopId).getStatus()).isEqualTo(OrderStatus.TRIGGERED);
         assertThat(aapl("alice").getQuantity()).isEqualByComparingTo("95");
         assertThat(aapl("bob").getQuantity()).isEqualByComparingTo("106");
+    }
+
+    @Test
+    void stop_triggeredByAnotherStop_firesInTheSameCascade() {
+        stubStops();
+        for (String u : List.of("alice", "bob", "carol", "dave")) account(u, "100000", "100");
+        String aliceStop = service.placeOrder("alice", stop(OrderSide.SELL, "225", "6")).order().id();
+        String bobStop = service.placeOrder("bob", stop(OrderSide.SELL, "221", "3")).order().id();
+        service.placeOrder("carol", limit(OrderSide.BUY, "224", "5"));
+        service.placeOrder("carol", limit(OrderSide.BUY, "220", "20"));
+
+        // 224: declenche alice, dont la vente descend a 220: declenche bob
+        service.placeOrder("dave", limit(OrderSide.SELL, "224", "1"));
+
+        assertThat(orders.get(aliceStop).getStatus()).isEqualTo(OrderStatus.TRIGGERED);
+        assertThat(orders.get(bobStop).getStatus()).isEqualTo(OrderStatus.TRIGGERED);
+        assertThat(aapl("alice").getQuantity()).isEqualByComparingTo("94");
+        assertThat(aapl("bob").getQuantity()).isEqualByComparingTo("97");
+    }
+
+    @Test
+    void stop_numberWaitingPerAccountIsCapped() {
+        stubStops();
+        account("alice", "100000", "100");
+        when(orderRepository.countByUserIdAndTypeAndStatus("alice", OrderType.STOP, OrderStatus.OPEN))
+            .thenReturn((long) TradingService.MAX_OPEN_STOPS);
+
+        assertThatThrownBy(() -> service.placeOrder("alice", stop(OrderSide.SELL, "200", "1")))
+            .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

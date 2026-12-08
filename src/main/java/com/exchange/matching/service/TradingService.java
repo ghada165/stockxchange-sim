@@ -138,7 +138,7 @@ public class TradingService {
                 + " (" + executed.stripTrailingZeros().toPlainString() + " executee(s), " + result.trades().size() + " trade(s))");
         }
         if (!result.trades().isEmpty()) {
-            triggerStops(order.getSymbol(), result.trades().get(result.trades().size() - 1).price());
+            onTrade(order.getSymbol(), result.trades().get(result.trades().size() - 1).price());
         }
         return PlaceOrderResponse.of(order, result);
     }
@@ -153,6 +153,9 @@ public class TradingService {
      * ordre MARKET. Le seuil doit encore etre a atteindre, sinon c'est un ordre au marche.
      */
     private PlaceOrderResponse placeStop(String userId, PlaceOrderRequest request) {
+        if (orderRepository.countByUserIdAndTypeAndStatus(userId, OrderType.STOP, OrderStatus.OPEN) >= MAX_OPEN_STOPS) {
+            throw new IllegalStateException("Maximum " + MAX_OPEN_STOPS + " ordres stop en attente par compte");
+        }
         BigDecimal last = lastPrice(request.symbol());
         boolean reached = request.side() == OrderSide.BUY
             ? last.compareTo(request.price()) >= 0
@@ -182,17 +185,42 @@ public class TradingService {
             .orElseGet(() -> symbolService.require(symbol).referencePrice());
     }
 
+    /** Plafond d'ordres stop en attente par compte. */
+    static final int MAX_OPEN_STOPS = 20;
+
+    /** Cours a traiter pour les stops, par thread: une cascade de declenchements reste une boucle, jamais une recursion. */
+    private final ThreadLocal<java.util.ArrayDeque<Map.Entry<String, BigDecimal>>> pendingStopChecks = new ThreadLocal<>();
+
     /**
-     * Declenche les stops dont le seuil est atteint par ce dernier cours: chacun est
-     * d'abord marque TRIGGERED (un seul thread l'obtient), puis remplace par un ordre
-     * MARKET de meme sens et quantite. Ses executions peuvent a leur tour en declencher d'autres.
+     * Nouveau dernier cours: declenche les stops atteints. Les ordres MARKET qu'ils envoient
+     * produisent de nouveaux cours, mis en file et traites par la boucle du premier appel.
+     */
+    private void onTrade(String symbol, BigDecimal last) {
+        java.util.ArrayDeque<Map.Entry<String, BigDecimal>> queue = pendingStopChecks.get();
+        if (queue != null) {
+            queue.add(Map.entry(symbol, last)); // deja dans une cascade sur ce thread
+            return;
+        }
+        queue = new java.util.ArrayDeque<>();
+        queue.add(Map.entry(symbol, last));
+        pendingStopChecks.set(queue);
+        try {
+            while (!queue.isEmpty()) {
+                Map.Entry<String, BigDecimal> next = queue.poll();
+                triggerStops(next.getKey(), next.getValue());
+            }
+        } finally {
+            pendingStopChecks.remove();
+        }
+    }
+
+    /**
+     * Declenche les stops dont le seuil est atteint par ce cours: chacun est d'abord marque
+     * TRIGGERED (un seul thread l'obtient), puis remplace par un ordre MARKET de meme sens et quantite.
      */
     void triggerStops(String symbol, BigDecimal last) {
-        for (OrderEntity stop : orderRepository.findBySymbolAndTypeAndStatus(symbol, OrderType.STOP, OrderStatus.OPEN)) {
-            boolean reached = stop.getSide() == OrderSide.BUY
-                ? last.compareTo(stop.getPrice()) >= 0
-                : last.compareTo(stop.getPrice()) <= 0;
-            if (!reached || orderRepository.switchStatus(stop.getId(), OrderStatus.OPEN, OrderStatus.TRIGGERED) != 1) {
+        for (OrderEntity stop : orderRepository.findReachedStops(symbol, last)) {
+            if (orderRepository.switchStatus(stop.getId(), OrderStatus.OPEN, OrderStatus.TRIGGERED) != 1) {
                 continue;
             }
             try {

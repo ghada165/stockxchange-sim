@@ -30,6 +30,19 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
 
     List<OrderEntity> findBySymbolAndTypeAndStatus(String symbol, com.exchange.matching.model.OrderType type, OrderStatus status);
 
+    /** Stops en attente dont le seuil est atteint par ce cours (achat: seuil <= cours, vente: seuil >= cours). */
+    @Query("""
+        select o from OrderEntity o
+        where o.symbol = :symbol and o.type = com.exchange.matching.model.OrderType.STOP
+          and o.status = com.exchange.matching.model.OrderStatus.OPEN
+          and ((o.side = com.exchange.matching.model.OrderSide.BUY and o.price <= :last)
+            or (o.side = com.exchange.matching.model.OrderSide.SELL and o.price >= :last))
+        order by o.createdAt
+        """)
+    List<OrderEntity> findReachedStops(String symbol, java.math.BigDecimal last);
+
+    long countByUserIdAndTypeAndStatus(String userId, com.exchange.matching.model.OrderType type, OrderStatus status);
+
     /** Passe un ordre de `from` a `to` seulement s'il y est encore: 1 si ce thread l'a obtenu, 0 sinon. */
     @Modifying
     @org.springframework.transaction.annotation.Transactional
