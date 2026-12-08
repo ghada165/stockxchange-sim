@@ -67,7 +67,9 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         String username = normalize(request.username());
-        if (RESERVED_USERNAMES.contains(username) || userRepository.existsByUsername(username)) {
+        // Les comptes des robots de demo (bot-1...) sont reserves aussi: sinon on partagerait leur portefeuille
+        if (RESERVED_USERNAMES.contains(username) || com.exchange.matching.config.MarketBot.isBot(username)
+            || userRepository.existsByUsername(username)) {
             throw new IllegalStateException("Le nom d'utilisateur '" + username + "' est deja pris");
         }
         UserEntity user = userRepository.save(new UserEntity(username, passwordEncoder.encode(request.password()),

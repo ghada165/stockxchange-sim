@@ -262,7 +262,7 @@ public class TradingService {
             WalletEntity buyerWallet = wallets.get(trade.buyerId());
             buyerWallet.unlock(buyOrder.getReservationPrice().multiply(trade.quantity()));
             buyerWallet.debit(cost);
-            positions.get(trade.buyerId()).credit(trade.quantity());
+            positions.get(trade.buyerId()).credit(trade.quantity(), trade.price());
 
             positions.get(trade.sellerId()).settleDebit(trade.quantity());
             wallets.get(trade.sellerId()).credit(cost);
@@ -433,9 +433,9 @@ public class TradingService {
             return;
         }
         walletRepository.save(new WalletEntity(userId, properties.startingBalance()));
-        for (String symbol : symbolService.codes()) {
-            PositionEntity position = new PositionEntity(userId, symbol);
-            position.credit(properties.startingShares());
+        for (com.exchange.matching.model.SymbolInfo symbol : symbolService.list()) {
+            PositionEntity position = new PositionEntity(userId, symbol.symbol());
+            position.credit(properties.startingShares(), symbol.referencePrice());
             positionRepository.save(position);
         }
         log.info("Nouveau compte ouvert pour {}", userId);

@@ -56,6 +56,8 @@ class AdminControllerTest {
     private MarketHoursService marketHoursService;
     @MockBean
     private ActivityLogService activityLogService;
+    @MockBean
+    private com.exchange.matching.service.CacheAdminService cacheAdminService;
 
     private static AdminUserResponse user(String username, AccountStatus status) {
         return new AdminUserResponse(username, null, null, Role.TRADER, status, Instant.parse("2026-11-01T10:00:00Z"),

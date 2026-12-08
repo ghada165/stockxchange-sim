@@ -52,7 +52,7 @@ function History() {
     <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl text-paper-100">Historique &amp; relevé</h1>
+          <h1 className="display text-3xl text-paper-100">Historique &amp; relevé</h1>
           <p className="text-xs text-paper-500">Relevé généré le {formatDateTime(history.generatedAt)}</p>
         </div>
         <div className="flex items-center gap-2 text-sm">
@@ -76,7 +76,7 @@ function History() {
             type="button"
             onClick={exportCsv}
             disabled={trades.length === 0}
-            className="border border-ink-600 px-3 py-1 text-xs text-paper-300 hover:border-ink-500 disabled:opacity-50"
+            className="btn"
           >
             Exporter en CSV
           </button>
@@ -95,7 +95,7 @@ function History() {
         <Card label="Titres négociés" value={String(symbols.length)} />
       </dl>
 
-      <section className="border border-ink-700">
+      <section className="panel">
         {trades.length === 0 ? (
           <p className="p-4 text-sm text-paper-500">Aucune exécution pour l&apos;instant.</p>
         ) : (
@@ -135,7 +135,7 @@ function History() {
 
 function Card({ label, value, tone = "text-paper-100" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="border border-ink-700 px-3 py-2">
+    <div className="panel px-3 py-2">
       <dt className="text-xs text-paper-500">{label}</dt>
       <dd className={`num text-sm ${tone}`}>{value}</dd>
     </div>

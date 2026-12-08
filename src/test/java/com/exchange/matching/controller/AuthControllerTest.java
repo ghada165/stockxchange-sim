@@ -71,7 +71,7 @@ class AuthControllerTest {
     @Test
     void register_withShortPassword_shouldReturn400() throws Exception {
         mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"username\":\"dave\",\"password\":\"123\"}"))
+                .content("{\"username\":\"dave\",\"password\":\"abc12\"}")) // lettres et chiffres: seule la longueur echoue
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("password: password doit faire entre 8 et 72 caracteres"));
 

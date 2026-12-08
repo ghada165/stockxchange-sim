@@ -15,6 +15,8 @@ public interface TradeRepository extends JpaRepository<TradeEntity, String> {
 
     /** Un symbole deja echange ne peut plus etre supprime (l'historique doit rester coherent). */
     boolean existsBySymbol(String symbol);
+    TradeEntity findFirstBySymbolOrderByExecutedAtAsc(String symbol);
+    TradeEntity findFirstBySymbolOrderByExecutedAtDesc(String symbol);
 
     Optional<TradeEntity> findTopBySymbolOrderByExecutedAtDesc(String symbol);
 
@@ -44,4 +46,10 @@ public interface TradeRepository extends JpaRepository<TradeEntity, String> {
         where t.executedAt >= :since
         """)
     TradeStats statsForAll(Instant since);
+
+    /** Purge des transactions entre ces seuls comptes (les deux parties), executees avant `before`. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("delete from TradeEntity t where t.buyerId in :users and t.sellerId in :users and t.executedAt < :before")
+    int deleteBetween(java.util.Collection<String> users, Instant before);
 }

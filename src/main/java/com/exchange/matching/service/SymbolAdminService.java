@@ -97,7 +97,7 @@ public class SymbolAdminService {
                 new SymbolEntity(request.symbol(), request.name().trim(), request.referencePrice()));
             for (WalletEntity wallet : walletRepository.findAll()) {
                 PositionEntity position = new PositionEntity(wallet.getUserId(), symbol.getSymbol());
-                position.credit(properties.startingShares());
+                position.credit(properties.startingShares(), symbol.getReferencePrice());
                 positionRepository.save(position);
             }
             // Apres la boucle: si le teneur de marche n'avait pas encore de compte,

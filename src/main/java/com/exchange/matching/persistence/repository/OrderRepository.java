@@ -28,6 +28,12 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
     @Query("delete from OrderEntity o where o.symbol = :symbol")
     int deleteAllBySymbol(String symbol);
 
+    /** Purge des ordres termines (executes, annules) de ces comptes, passes avant `before`. */
+    @Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("delete from OrderEntity o where o.userId in :users and o.status not in :active and o.createdAt < :before")
+    int deleteFinished(java.util.Collection<String> users, List<OrderStatus> active, java.time.Instant before);
+
     /** Utilise au demarrage pour recharger tous les ordres actifs dans le MatchingEngine en memoire. */
     List<OrderEntity> findByStatusInOrderBySequenceAsc(List<OrderStatus> statuses);
 

@@ -5,9 +5,9 @@ import { formatPrice, formatQty, formatTime } from "@/lib/format";
 
 export function TradeFeed({ trades }: { trades: TradeResponse[] }) {
   return (
-    <section className="flex flex-col border border-ink-700">
+    <section className="flex flex-col panel">
       <header className="border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Transactions</h2>
+        <h2 className="panel-title">Transactions</h2>
       </header>
 
       <div className="grid grid-cols-3 px-3 py-1 text-xs text-paper-500">

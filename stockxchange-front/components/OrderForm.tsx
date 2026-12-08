@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { api, OrderBookResponse, OrderSide, OrderType, toNumber, WalletResponse } from "@/lib/api";
-import { formatMoney, formatQty } from "@/lib/format";
+import { formatMoney, formatPrice, formatQty } from "@/lib/format";
+import { usePref } from "@/lib/prefs";
 
 interface OrderFormProps {
   symbol: string;
@@ -15,7 +16,8 @@ interface OrderFormProps {
   onPlaced: (message: string, isError?: boolean) => void;
 }
 
-const QUICK_QTY = [1, 5, 10, 25];
+/** Raccourcis de quantite: part du cash (achat) ou des titres disponibles (vente). */
+const SHARES_OF = [25, 50, 75, 100];
 
 /** Cout estime d'un ordre MARKET en consommant le carnet oppose niveau par niveau. */
 function estimateMarket(book: OrderBookResponse | null, side: OrderSide, qty: number) {
@@ -31,12 +33,31 @@ function estimateMarket(book: OrderBookResponse | null, side: OrderSide, qty: nu
   return { total, filled: qty - remaining, shortfall: remaining };
 }
 
+/**
+ * Plus grande quantite achetable au marche avec `cash`: le serveur bloque quantite x prix
+ * du dernier niveau a consommer, donc on teste chaque niveau comme pire prix.
+ */
+function maxMarketBuy(book: OrderBookResponse | null, cash: number) {
+  let cumulative = 0;
+  let best = 0;
+  for (const level of book?.asks ?? []) {
+    const before = cumulative;
+    cumulative += toNumber(level.totalQuantity);
+    const qty = Math.min(cumulative, Math.floor(cash / toNumber(level.price)));
+    if (qty <= before) break;
+    best = qty;
+  }
+  return best;
+}
+
 export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, onPlaced }: OrderFormProps) {
   const [side, setSide] = useState<OrderSide>("BUY");
   const [type, setType] = useState<OrderType>("LIMIT");
   const [price, setPrice] = useState("");
   const [quantity, setQuantity] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const confirmOrders = usePref("confirmOrders") === "on";
 
   // Ajustement d'etat pendant le rendu quand une prop change (pattern recommande
   // par React plutot qu'un useEffect): clic sur le carnet, ou changement de symbole.
@@ -52,6 +73,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
   if (symbol !== lastSymbol) {
     setLastSymbol(symbol);
     setPrice("");
+    setConfirming(false);
   }
 
   const qty = Number(quantity);
@@ -70,8 +92,32 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
     else if (market && market.shortfall > 0) warning = `Liquidité insuffisante: ${formatQty(market.shortfall)} ne seront pas exécutées`;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  // Prix de reference pour les raccourcis en %: la limite saisie, sinon la meilleure vente (achat)
+  const unitPrice = type === "LIMIT" && Number(price) > 0 ? Number(price) : toNumber(book?.asks[0]?.price);
+
+  function applyShare(pct: number) {
+    const budget = (availableCash * pct) / 100;
+    const max =
+      side === "SELL"
+        ? Math.floor((availableShares * pct) / 100)
+        : type === "MARKET"
+          ? maxMarketBuy(book, budget)
+          : Math.floor(budget / unitPrice);
+    setQuantity(Number.isFinite(max) && max > 0 ? String(max) : "");
+    setConfirming(false);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (confirmOrders && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    void send();
+  }
+
+  async function send() {
+    setConfirming(false);
     setSubmitting(true);
     try {
       const response = await api.placeOrder({
@@ -104,9 +150,10 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
   const isBuy = side === "BUY";
 
   return (
-    <section className="border border-ink-700">
-      <header className="border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Passer un ordre — {symbol}</h2>
+    <section className="panel border-t-2 border-t-gold-500">
+      <header className="flex items-center justify-between border-b border-ink-700 px-3 py-2">
+        <h2 className="panel-title">Passer un ordre</h2>
+        <span className="text-xs text-paper-500">{symbol}</span>
       </header>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3 p-3">
@@ -115,7 +162,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
             <button
               key={s}
               type="button"
-              onClick={() => setSide(s)}
+              onClick={() => { setSide(s); setConfirming(false); }}
               aria-pressed={side === s}
               className={`border py-1.5 text-sm transition-colors ${
                 side === s
@@ -135,7 +182,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
             <button
               key={t}
               type="button"
-              onClick={() => setType(t)}
+              onClick={() => { setType(t); setConfirming(false); }}
               aria-pressed={type === t}
               className={`border py-1 text-xs transition-colors ${
                 type === t ? "border-paper-300 text-paper-100" : "border-ink-600 text-paper-500 hover:border-ink-500"
@@ -156,8 +203,8 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
               step="0.01"
               min="0.01"
               value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              className="num border border-ink-600 bg-ink-800 px-2 py-1.5 text-sm text-paper-100 focus-visible:border-gold-500"
+              onChange={(e) => { setPrice(e.target.value); setConfirming(false); }}
+              className="num field"
               placeholder="ex. 230.00"
             />
           </label>
@@ -177,20 +224,21 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
             step="1"
             min="1"
             value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            className="num border border-ink-600 bg-ink-800 px-2 py-1.5 text-sm text-paper-100 focus-visible:border-gold-500"
+            onChange={(e) => { setQuantity(e.target.value); setConfirming(false); }}
+            className="num field"
             placeholder="ex. 10"
           />
         </label>
-        <div className="flex gap-1">
-          {QUICK_QTY.map((q) => (
+        <div className="flex gap-1" role="group" aria-label={isBuy ? "Part du cash disponible" : "Part des titres disponibles"}>
+          {SHARES_OF.map((pct) => (
             <button
-              key={q}
+              key={pct}
               type="button"
-              onClick={() => setQuantity(String(q))}
-              className="num flex-1 border border-ink-600 py-0.5 text-xs text-paper-500 hover:border-ink-500 hover:text-paper-300"
+              onClick={() => applyShare(pct)}
+              disabled={isBuy && !(unitPrice > 0)}
+              className="btn btn-sm num flex-1"
             >
-              {q}
+              {pct} %
             </button>
           ))}
         </div>
@@ -218,15 +266,48 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting || disabledReason !== null}
-          className={`mt-1 py-2 text-sm font-medium text-ink-950 transition-opacity hover:opacity-90 disabled:opacity-50 ${
-            isBuy ? "bg-bid-500" : "bg-ask-500"
-          }`}
-        >
-          {submitting ? "Envoi…" : `${isBuy ? "Acheter" : "Vendre"} ${symbol}`}
-        </button>
+        {confirming ? (
+          <div className="flex flex-col gap-2 rounded-md border border-ink-600 bg-ink-800 p-3" role="alertdialog" aria-label="Confirmer l'ordre">
+            <p className="text-sm text-paper-100">
+              {isBuy ? "Acheter" : "Vendre"} <span className="num">{formatQty(qty)}</span> {symbol}{" "}
+              {type === "LIMIT" ? (
+                <>
+                  à <span className="num">{formatPrice(Number(price))} $</span>
+                </>
+              ) : (
+                "au marché"
+              )}
+            </p>
+            <p className="num text-xs text-paper-500">
+              {type === "MARKET" ? "Total estimé" : "Total"} {formatMoney(total)}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setConfirming(false)} className="btn py-2 text-sm">
+                Modifier
+              </button>
+              <button
+                type="submit"
+                autoFocus
+                disabled={submitting}
+                className={`rounded-md py-2 text-sm font-medium text-on-accent transition-[filter] hover:brightness-110 disabled:opacity-50 ${
+                  isBuy ? "bg-bid-500" : "bg-ask-500"
+                }`}
+              >
+                Confirmer
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="submit"
+            disabled={submitting || disabledReason !== null}
+            className={`mt-1 py-2.5 text-sm font-medium text-on-accent transition-[filter] hover:brightness-110 disabled:opacity-50 ${
+              isBuy ? "bg-bid-500" : "bg-ask-500"
+            }`}
+          >
+            {submitting ? "Envoi…" : `${isBuy ? "Acheter" : "Vendre"} ${symbol}`}
+          </button>
+        )}
       </form>
     </section>
   );

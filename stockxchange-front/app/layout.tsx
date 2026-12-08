@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
-import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
+// Newsreader: serif de presse financiere, pour les titres
+const newsreader = Newsreader({
+  variable: "--font-newsreader",
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
+  weight: ["400", "500", "600"],
+  style: ["normal", "italic"],
+});
+
+// Instrument Sans: sans-serif nette pour l'interface
+const instrumentSans = Instrument_Sans({
+  variable: "--font-instrument",
+  subsets: ["latin"],
 });
 
 const plexMono = IBM_Plex_Mono({
@@ -23,8 +31,8 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr">
-      <body className={`${spaceGrotesk.variable} ${plexMono.variable} antialiased`}>
+    <html lang="fr" suppressHydrationWarning>
+      <body className={`${newsreader.variable} ${instrumentSans.variable} ${plexMono.variable} antialiased`}>
         {children}
       </body>
     </html>

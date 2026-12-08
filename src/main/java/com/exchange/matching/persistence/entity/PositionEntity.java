@@ -31,6 +31,10 @@ public class PositionEntity {
     @Column(nullable = false, precision = 19, scale = 8)
     private BigDecimal lockedQuantity = BigDecimal.ZERO;
 
+    /** Prix de revient unitaire (PRU), au cout moyen pondere: les achats le modifient, les ventes non. */
+    @Column(precision = 19, scale = 4)
+    private BigDecimal averageCost;
+
     @Version
     private long version;
 
@@ -63,8 +67,14 @@ public class PositionEntity {
         this.lockedQuantity = this.lockedQuantity.subtract(amount);
     }
 
-    /** Credit suite a un achat execute. */
-    public void credit(BigDecimal amount) {
+    /** Credit d'actions acquises au prix unitaire `price` (achat execute, ou dotation au prix de reference). */
+    public void credit(BigDecimal amount, BigDecimal price) {
+        BigDecimal held = averageCost == null ? BigDecimal.ZERO : quantity.max(BigDecimal.ZERO);
+        BigDecimal total = held.add(amount);
+        if (total.signum() > 0) {
+            BigDecimal heldCost = averageCost == null ? BigDecimal.ZERO : averageCost.multiply(held);
+            this.averageCost = heldCost.add(price.multiply(amount)).divide(total, 4, java.math.RoundingMode.HALF_UP);
+        }
         this.quantity = this.quantity.add(amount);
     }
 
@@ -73,5 +83,6 @@ public class PositionEntity {
     public String getSymbol() { return symbol; }
     public BigDecimal getQuantity() { return quantity; }
     public BigDecimal getLockedQuantity() { return lockedQuantity; }
+    public BigDecimal getAverageCost() { return averageCost; }
     public long getVersion() { return version; }
 }

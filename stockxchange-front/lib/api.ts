@@ -55,6 +55,8 @@ export interface PositionResponse {
   quantity: Decimal;
   lockedQuantity: Decimal;
   availableQuantity: Decimal;
+  /** Prix de revient unitaire; null si inconnu. */
+  averageCost: Decimal | null;
 }
 
 export interface WalletResponse {

@@ -8,7 +8,9 @@ public record PositionResponse(
     String symbol,
     BigDecimal quantity,
     BigDecimal lockedQuantity,
-    BigDecimal availableQuantity
+    BigDecimal availableQuantity,
+    /** Prix de revient unitaire; null pour une position sans historique connu. */
+    BigDecimal averageCost
 ) {
 
     public static PositionResponse from(PositionEntity position) {
@@ -16,7 +18,8 @@ public record PositionResponse(
             position.getSymbol(),
             position.getQuantity(),
             position.getLockedQuantity(),
-            position.availableQuantity()
+            position.availableQuantity(),
+            position.getAverageCost()
         );
     }
 }

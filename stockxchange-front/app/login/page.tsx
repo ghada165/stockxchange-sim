@@ -49,7 +49,7 @@ function AuthForms() {
               displayName: displayName || undefined,
               email: email || undefined,
             });
-      router.push(session.user.role === "ADMIN" ? "/admin" : "/");
+      router.push(session.user.role === "ADMIN" ? "/admin" : "/marche");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erreur inconnue");
     } finally {
@@ -58,11 +58,11 @@ function AuthForms() {
   }
 
   const input =
-    "border border-ink-600 bg-ink-800 px-2 py-1.5 text-sm text-paper-100 focus-visible:border-gold-500";
+    "field";
 
   return (
     <main className="mx-auto flex max-w-md flex-col gap-4 px-4 py-10">
-      <div className="grid grid-cols-2 border border-ink-700" role="tablist">
+      <div className="grid grid-cols-2 panel" role="tablist">
         {(["login", "register"] as const).map((m) => (
           <button
             key={m}
@@ -80,7 +80,7 @@ function AuthForms() {
         ))}
       </div>
 
-      <form onSubmit={submit} className="flex flex-col gap-3 border border-ink-700 p-4">
+      <form onSubmit={submit} className="flex flex-col gap-3 panel p-4">
         <label className="flex flex-col gap-1 text-xs text-paper-500">
           Nom d&apos;utilisateur
           <input
@@ -131,7 +131,7 @@ function AuthForms() {
         <button
           type="submit"
           disabled={submitting}
-          className="mt-1 bg-gold-500 py-2 text-sm font-medium text-ink-950 transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="mt-1 btn-primary py-2"
         >
           {submitting ? "…" : mode === "login" ? "Se connecter" : "Créer mon compte trader"}
         </button>
@@ -141,8 +141,8 @@ function AuthForms() {
       </form>
 
       {mode === "login" && (
-        <section className="border border-ink-700 p-4">
-          <h2 className="mb-2 text-xs tracking-wide text-paper-500">Comptes de démonstration</h2>
+        <section className="panel p-4">
+          <h2 className="mb-2 panel-title">Comptes de démonstration</h2>
           <div className="grid grid-cols-2 gap-2">
             {DEMO_ACCOUNTS.map((demo) => (
               <button
@@ -161,7 +161,7 @@ function AuthForms() {
         </section>
       )}
 
-      <Link href="/" className="text-center text-xs text-paper-500 hover:text-paper-300">
+      <Link href="/marche" className="text-center text-xs text-paper-500 hover:text-paper-300">
         Continuer en visiteur →
       </Link>
     </main>

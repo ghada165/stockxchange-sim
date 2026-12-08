@@ -1,0 +1,13 @@
+# Tests uniquement: base H2 en memoire, pour que "mvn test" passe sans PostgreSQL.
+# Ce fichier complete src/main/resources/application.yml (il ne le remplace pas):
+# Spring Boot charge classpath:/config/ apres classpath:/ et ses valeurs l'emportent.
+spring:
+  datasource:
+    url: jdbc:h2:mem:exchange;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+
+# Pas de faux historique de prix dans les tests: ils comptent les transactions.
+exchange:
+  seed-history: false

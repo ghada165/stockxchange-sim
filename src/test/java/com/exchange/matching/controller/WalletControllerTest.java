@@ -35,7 +35,7 @@ class WalletControllerTest {
     void myWallet_shouldReturnBalancesAndPositions() throws Exception {
         when(tradingService.getWallet("alice")).thenReturn(new WalletResponse(
             new BigDecimal("100000"), new BigDecimal("2300"), new BigDecimal("97700"),
-            List.of(new PositionResponse("AAPL", new BigDecimal("100"), new BigDecimal("5"), new BigDecimal("95")))));
+            List.of(new PositionResponse("AAPL", new BigDecimal("100"), new BigDecimal("5"), new BigDecimal("95"), new BigDecimal("180")))));
 
         mockMvc.perform(get("/api/wallet").principal(new UsernamePasswordAuthenticationToken("alice", null, List.of())))
             .andExpect(status().isOk())

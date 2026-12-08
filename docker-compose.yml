@@ -4,6 +4,25 @@
 # Interface de consultation (facultative): http://localhost:8001 (RedisInsight)
 #   docker compose --profile tools up -d
 services:
+  # Base de donnees de l'application (base par defaut).
+  #   docker compose up -d postgres
+  postgres:
+    image: postgres:16-alpine
+    container_name: stockxchange-postgres
+    environment:
+      POSTGRES_DB: exchange
+      POSTGRES_USER: exchange
+      POSTGRES_PASSWORD: exchange
+    ports:
+      - "5433:5432"   # port 5433 cote Windows: le 5432 est souvent deja pris par un autre PostgreSQL
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exchange -d exchange"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   redis:
     image: redis:7.4-alpine
     container_name: stockxchange-redis
@@ -25,3 +44,6 @@ services:
       - "8001:5540"
     depends_on:
       - redis
+
+volumes:
+  postgres-data:

@@ -39,7 +39,7 @@ const ACTIONS = [
   "MARKET_HOURS_UPDATED",
 ];
 
-const input = "border border-ink-600 bg-ink-800 px-2 py-1.5 text-sm text-paper-100 focus-visible:border-gold-500";
+const input = "field";
 
 export default function AdminPage() {
   return (
@@ -96,11 +96,11 @@ function AdminDashboard() {
   return (
     <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl text-paper-100">Administration</h1>
+        <h1 className="display text-3xl text-paper-100">Administration</h1>
         <button
           type="button"
           onClick={refresh}
-          className="border border-ink-600 px-3 py-1 text-xs text-paper-300 hover:border-ink-500"
+          className="btn"
         >
           Actualiser
         </button>
@@ -183,7 +183,7 @@ function OverviewCards({ overview }: { overview: AdminOverview | null }) {
   return (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {cards.map(([label, value, tone]) => (
-        <div key={label} className="border border-ink-700 px-3 py-2">
+        <div key={label} className="panel px-3 py-2">
           <dt className="text-xs text-paper-500">{label}</dt>
           <dd className={`num text-sm ${tone ?? "text-paper-100"}`}>{value}</dd>
         </div>
@@ -228,9 +228,9 @@ function SymbolsSection({
   }
 
   return (
-    <section className="border border-ink-700">
+    <section className="panel">
       <header className="border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Symboles cotés</h2>
+        <h2 className="panel-title">Symboles cotés</h2>
       </header>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[30rem] text-sm">
@@ -269,13 +269,13 @@ function SymbolsSection({
                         onChange={(e) => setEditing({ ...editing, price: e.target.value })}
                         className={`${input} num w-28`}
                       />
-                      <button type="submit" className="bg-gold-500 px-2 py-1 text-xs font-medium text-ink-950 hover:opacity-90">
+                      <button type="submit" className="bg-gold-500 px-2 py-1 text-xs font-medium text-on-accent hover:opacity-90">
                         Enregistrer
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditing(null)}
-                        className="border border-ink-600 px-2 py-1 text-xs text-paper-300 hover:border-ink-500"
+                        className="btn"
                       >
                         Annuler
                       </button>
@@ -299,7 +299,7 @@ function SymbolsSection({
                           setConfirmDelete(null);
                           setEditing({ symbol: s.symbol, name: s.name, price: String(s.referencePrice) });
                         }}
-                        className="border border-ink-600 px-2 py-0.5 text-xs text-paper-300 hover:border-gold-500 hover:text-gold-400"
+                        className="btn btn-sm btn-accent"
                       >
                         Modifier
                       </button>
@@ -321,7 +321,7 @@ function SymbolsSection({
                           type="button"
                           onClick={() => setConfirmDelete(s.symbol)}
                           title="Possible seulement si aucun trader n'a encore passé d'ordre sur ce symbole"
-                          className="border border-ink-600 px-2 py-0.5 text-xs text-paper-300 hover:border-ask-500 hover:text-ask-400"
+                          className="btn btn-sm btn-danger"
                         >
                           Supprimer
                         </button>
@@ -365,7 +365,7 @@ function SymbolsSection({
           onChange={(e) => setPrice(e.target.value)}
           className={`${input} num`}
         />
-        <button type="submit" className="bg-gold-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:opacity-90">
+        <button type="submit" className="btn-primary px-3 py-1.5">
           Ajouter
         </button>
         <p className="text-xs text-paper-500 sm:col-span-4">
@@ -394,9 +394,9 @@ function MarketHoursSection({
   }
 
   return (
-    <section className="border border-ink-700">
+    <section className="panel">
       <header className="flex items-center justify-between border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Heures d&apos;ouverture du marché</h2>
+        <h2 className="panel-title">Heures d&apos;ouverture du marché</h2>
         <span className={`text-xs ${status.open ? "text-bid-400" : "text-ask-400"}`}>
           {status.open ? "Ouvert maintenant" : "Fermé maintenant"}
         </span>
@@ -450,7 +450,7 @@ function MarketHoursSection({
         <button
           type="submit"
           disabled={days.length === 0}
-          className="self-start bg-gold-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:opacity-90 disabled:opacity-50"
+          className="self-start btn-primary px-3 py-1.5"
         >
           Enregistrer
         </button>
@@ -473,9 +473,9 @@ function UsersSection({
   const session = useSession();
   const me = session?.user.username;
   return (
-    <section className="border border-ink-700">
+    <section className="panel">
       <header className="border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Utilisateurs ({users.length})</h2>
+        <h2 className="panel-title">Utilisateurs ({users.length})</h2>
       </header>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[46rem] text-sm">
@@ -529,7 +529,7 @@ function UsersSection({
                     <button
                       type="button"
                       onClick={() => onUnlock(u)}
-                      className="mr-1 border border-ink-600 px-2 py-0.5 text-xs text-paper-300 hover:border-gold-500"
+                      className="mr-1 btn btn-sm btn-accent"
                     >
                       Déverrouiller
                     </button>
@@ -556,9 +556,9 @@ function LogsSection({ version }: { version: number }) {
   }, [filter, version]);
 
   return (
-    <section className="border border-ink-700">
+    <section className="panel">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Journal d&apos;activité (200 dernières lignes)</h2>
+        <h2 className="panel-title">Journal d&apos;activité (200 dernières lignes)</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -586,7 +586,7 @@ function LogsSection({ version }: { version: number }) {
               </option>
             ))}
           </select>
-          <button type="submit" className="border border-ink-600 px-2 py-1 text-xs text-paper-300 hover:border-ink-500">
+          <button type="submit" className="btn">
             Filtrer
           </button>
         </form>
@@ -596,7 +596,7 @@ function LogsSection({ version }: { version: number }) {
       ) : (
         <div className="max-h-[28rem] overflow-auto">
           <table className="w-full min-w-[40rem] text-sm">
-            <thead className="sticky top-0 bg-ink-950">
+            <thead className="sticky top-0 bg-ink-900">
               <tr className="text-xs text-paper-500">
                 <th className="px-3 py-1 text-left font-normal">Date</th>
                 <th className="px-3 py-1 text-left font-normal">Acteur</th>
@@ -676,15 +676,15 @@ function CachesSection({ version, onClear }: { version: number; onClear: () => P
   const l2Reads = l2 ? l2.secondLevelHits + l2.secondLevelMisses : 0;
 
   return (
-    <section className="border border-ink-700">
+    <section className="panel">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">
+        <h2 className="panel-title">
           Caches {overview && <span className="ml-1 text-paper-300">— mode {overview.mode === "LOCAL" ? "local (Caffeine)" : "distribué (Redis)"}</span>}
         </h2>
         <button
           type="button"
           onClick={onClear}
-          className="border border-ink-600 px-2 py-1 text-xs text-paper-300 hover:border-ask-500 hover:text-ask-400"
+          className="btn btn-danger"
         >
           Vider tous les caches
         </button>

@@ -29,7 +29,7 @@ export function RequireRole({ role, children }: { role?: Role; children: React.R
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="mx-auto mt-16 max-w-md border border-ink-700 p-6 text-center">
+    <div className="mx-auto mt-16 max-w-md panel p-6 text-center">
       <h1 className="mb-2 text-lg text-paper-100">{title}</h1>
       <p className="text-sm text-paper-500">{children}</p>
     </div>

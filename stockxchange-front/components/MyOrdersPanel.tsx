@@ -44,9 +44,9 @@ export function MyOrdersPanel({
   }
 
   return (
-    <section className="border border-ink-700">
+    <section className="panel">
       <header className="flex items-center justify-between border-b border-ink-700 px-3 py-2">
-        <h2 className="text-xs tracking-wide text-paper-500">Mes ordres</h2>
+        <h2 className="panel-title">Mes ordres</h2>
         <div className="flex gap-1 text-xs">
           {(["active", "all"] as const).map((f) => (
             <button
@@ -107,7 +107,7 @@ export function MyOrdersPanel({
                           type="button"
                           onClick={() => cancel(o)}
                           disabled={cancelling === o.id}
-                          className="border border-ink-600 px-2 py-0.5 text-xs text-paper-300 hover:border-ask-500 hover:text-ask-400 disabled:opacity-50"
+                          className="btn btn-sm btn-danger"
                         >
                           {cancelling === o.id ? "…" : "Annuler"}
                         </button>

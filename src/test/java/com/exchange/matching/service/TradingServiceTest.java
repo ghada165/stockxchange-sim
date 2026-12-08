@@ -146,7 +146,7 @@ class TradingServiceTest {
     private void account(String user, String cash, String aaplShares) {
         wallets.put(user, new WalletEntity(user, new BigDecimal(cash)));
         PositionEntity position = new PositionEntity(user, AAPL);
-        position.credit(new BigDecimal(aaplShares));
+        position.credit(new BigDecimal(aaplShares), new BigDecimal("100"));
         positions.put(user + "|" + AAPL, position);
     }
 
@@ -327,12 +327,16 @@ class TradingServiceTest {
 
     @Test
     void getWallet_forNewUser_shouldOpenAccountWithStartingBalanceAndShares() {
+        when(symbolService.list()).thenReturn(List.of(new SymbolInfo(AAPL, "Apple Inc.", new BigDecimal("230.00"), AccountStatus.ACTIVE),
+            new SymbolInfo("TSLA", "Tesla", new BigDecimal("250.00"), AccountStatus.ACTIVE)));
         WalletResponse wallet = service.getWallet("dave");
 
         assertThat(wallet.balance()).isEqualByComparingTo("100000");
         assertThat(wallet.availableBalance()).isEqualByComparingTo("100000");
         assertThat(wallet.positions()).extracting(p -> p.symbol()).containsExactly(AAPL, "TSLA");
         assertThat(wallet.positions()).allSatisfy(p -> assertThat(p.quantity()).isEqualByComparingTo("100"));
+        // Dotation valorisee au prix de reference
+        assertThat(wallet.positions()).extracting(p -> p.averageCost().toPlainString()).containsExactly("230.0000", "250.0000");
     }
 
     @Test

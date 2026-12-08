@@ -8,3 +8,6 @@ out/
 .DS_Store
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
+
+# Base H2 fichier (profil h2 avec H2_URL)
+data/

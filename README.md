@@ -6,7 +6,7 @@ diffusion WebSocket du carnet d'ordres, avec un front Next.js.
 
 ## Stack
 - **Backend** : Java 21, Spring Boot 3.3 (Web, Data JPA, Validation, WebSocket STOMP)
-- **Base** : H2 en mémoire par défaut, PostgreSQL en option ; schéma géré par Flyway
+- **Base** : PostgreSQL par défaut, H2 en mémoire en option (profil `h2`) et pour les tests ; schéma géré par Flyway
 - **Front** : Next.js 16, React 19, Tailwind CSS 4, STOMP sur SockJS
 - **Tests** : JUnit 5, Mockito, MockMvc, AssertJ (168 tests : controllers, services, moteur, intégration)
 - **Documentation API** : Swagger UI / OpenAPI 3 (springdoc-openapi)
@@ -16,13 +16,15 @@ diffusion WebSocket du carnet d'ordres, avec un front Next.js.
 
 ### Backend
 ```bash
+docker compose up -d postgres
 mvn spring-boot:run
 ```
-Par défaut : H2 en mémoire, aucun setup nécessaire. Au premier démarrage, les
+Par défaut : PostgreSQL sur `localhost:5433` (conteneur du `docker-compose.yml`) (base, utilisateur et mot de passe `exchange`,
+modifiables par `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Au premier démarrage, les
 symboles, les heures de marché et les comptes de démonstration sont créés, et
 un teneur de marché (`market-maker`) remplit le carnet de chaque symbole.
 
-Pour PostgreSQL : `mvn spring-boot:run -Dspring-boot.run.profiles=postgres`
+Sans PostgreSQL (H2 en mémoire) : `mvn spring-boot:run -Dspring-boot.run.profiles=h2`
 
 ### Front
 ```bash
@@ -149,15 +151,14 @@ Toutes les lectures fréquentes passent par l'abstraction **Spring Cache** (`@Ca
 
 ### Mode distribué (Redis)
 ```bash
-docker compose up -d redis
+docker compose up -d postgres redis
 mvn spring-boot:run -Dspring-boot.run.profiles=redis
 ```
-Deux instances qui partagent la base et le cache (fichier H2 en mode serveur automatique) :
+Deux instances qui partagent la base PostgreSQL et le cache :
 ```bash
 mvn -DskipTests package
-DB="jdbc:h2:file:./data/exchange;AUTO_SERVER=TRUE"
-java -jar target/matching-engine-0.1.0-SNAPSHOT.jar --spring.profiles.active=redis --spring.datasource.url="$DB" --server.port=8080
-java -jar target/matching-engine-0.1.0-SNAPSHOT.jar --spring.profiles.active=redis --spring.datasource.url="$DB" --server.port=8081 --exchange.seed-market=false
+java -jar target/matching-engine-0.1.0-SNAPSHOT.jar --spring.profiles.active=redis --server.port=8080
+java -jar target/matching-engine-0.1.0-SNAPSHOT.jar --spring.profiles.active=redis --server.port=8081 --exchange.seed-market=false
 ```
 Une suspension faite sur le port 8080 est visible immédiatement sur le port 8081.
 Tests Redis : `mvn test -Dredis.tests=true` (Redis lancé).
@@ -167,7 +168,7 @@ Tests Redis : `mvn test -Dredis.tests=true` (Redis lancé).
   de l'envoi, pour qu'un acheteur ne dépense jamais plus que ce qui a été bloqué
 - **Anti-auto-trade** : un utilisateur ne peut pas exécuter contre son propre ordre
 - **Réservation** des fonds ou des actions avant le matching, libération exacte à l'annulation
-- Rechargement du carnet au redémarrage (profil PostgreSQL)
+- Rechargement du carnet au redémarrage (base PostgreSQL persistante)
 
 ## API REST
 

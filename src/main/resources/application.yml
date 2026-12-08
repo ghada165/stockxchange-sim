@@ -9,14 +9,15 @@ spring:
     virtual:
       enabled: true
 
-  # Par defaut: H2 en memoire pour pouvoir lancer le projet immediatement
-  # sans installer PostgreSQL. Pour la soutenance / prod, active le profil
-  # "postgres" (voir application-postgres.yml) avec -Dspring.profiles.active=postgres
+  # Base par defaut: PostgreSQL du docker-compose (docker compose up -d postgres), publie sur le port 5433.
+  # Hote, port, base et identifiants se surchargent par variables d'environnement.
+  # Sans PostgreSQL sous la main: profil "h2" (base en memoire, voir application-h2.yml)
+  # avec -Dspring-boot.run.profiles=h2
   datasource:
-    url: jdbc:h2:mem:exchange;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:exchange}
+    username: ${DB_USER:exchange}
+    password: ${DB_PASSWORD:exchange}
+    driver-class-name: org.postgresql.Driver
 
   jpa:
     open-in-view: false     # pas de session JPA ouverte pendant le rendu de la reponse

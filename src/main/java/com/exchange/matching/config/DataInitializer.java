@@ -14,7 +14,6 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -51,15 +50,28 @@ public class DataInitializer implements CommandLineRunner {
     private MarketHoursService marketHours;
     @Autowired
     private TradingService tradingService;
+    @Autowired
+    private com.exchange.matching.cache.SymbolCatalog symbolCatalog;
 
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    // Pas de transaction globale: chaque ecriture est validee aussitot, pour que l'eviction du cache
+    // des symboles ci-dessous prenne effet tout de suite (le cache est transactionnel).
     @Override
-    @Transactional
     public void run(String... args) {
         if (symbolRepository.count() == 0) {
-            for (ExchangeProperties.ListedSymbol listed : properties.symbols()) {
-                symbolRepository.save(new SymbolEntity(listed.symbol(), listed.name(), listed.referencePrice()));
-            }
+            // Tout ou rien: un arret au milieu laisserait sinon des symboles manquants pour toujours
+            // (au demarrage suivant, count() n'est plus 0).
+            transactionTemplate.executeWithoutResult(tx -> {
+                for (ExchangeProperties.ListedSymbol listed : properties.symbols()) {
+                    symbolRepository.save(new SymbolEntity(listed.symbol(), listed.name(), listed.referencePrice()));
+                }
+            });
             log.info("{} symbole(s) cote(s) depuis la configuration", properties.symbols().size());
+            // Une requete arrivee pendant le demarrage a pu cacher une liste vide: les comptes de demo
+            // ouverts plus bas n'auraient alors aucune position.
+            symbolCatalog.evictAll();
         }
 
         marketHours.initialize();

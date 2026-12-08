@@ -18,10 +18,16 @@ export function formatQty(value: Decimal | null | undefined): string {
   return Number.isFinite(n) ? qtyFormat.format(n) : "—";
 }
 
+const percentFormat = new Intl.NumberFormat("fr-FR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero",
+});
+
+/** Variation en %, au format francais: "+0,80 %", "−1,25 %". */
 export function formatPercent(value: number): string {
   if (!Number.isFinite(value)) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(2)} %`;
+  return `${percentFormat.format(value)} %`;
 }
 
 export function formatTime(iso: string): string {

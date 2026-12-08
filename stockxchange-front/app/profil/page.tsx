@@ -42,13 +42,13 @@ function ProfileForm() {
     }
   }
 
-  const input = "border border-ink-600 bg-ink-800 px-2 py-1.5 text-sm text-paper-100 focus-visible:border-gold-500";
+  const input = "field";
 
   return (
     <main className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-8">
-      <h1 className="text-xl text-paper-100">Mon profil</h1>
+      <h1 className="display text-3xl text-paper-100">Mon profil</h1>
 
-      <dl className="grid grid-cols-2 gap-3 border border-ink-700 p-4 text-sm">
+      <dl className="grid grid-cols-2 gap-3 panel p-4 text-sm">
         <div>
           <dt className="text-xs text-paper-500">Nom d&apos;utilisateur</dt>
           <dd className="text-paper-100">{user.username}</dd>
@@ -69,8 +69,8 @@ function ProfileForm() {
         </div>
       </dl>
 
-      <form onSubmit={save} className="flex flex-col gap-3 border border-ink-700 p-4">
-        <h2 className="text-xs tracking-wide text-paper-500">Informations</h2>
+      <form onSubmit={save} className="flex flex-col gap-3 panel p-4">
+        <h2 className="panel-title">Informations</h2>
         <label className="flex flex-col gap-1 text-xs text-paper-500">
           Nom affiché
           <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={input} maxLength={100} />
@@ -87,7 +87,7 @@ function ProfileForm() {
         <button
           type="submit"
           disabled={saving}
-          className="bg-gold-500 py-2 text-sm font-medium text-ink-950 transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="btn-primary py-2"
         >
           {saving ? "Enregistrement…" : "Enregistrer"}
         </button>
@@ -127,11 +127,11 @@ function PasswordForm() {
     }
   }
 
-  const input = "border border-ink-600 bg-ink-800 px-2 py-1.5 text-sm text-paper-100 focus-visible:border-gold-500";
+  const input = "field";
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 border border-ink-700 p-4">
-      <h2 className="text-xs tracking-wide text-paper-500">Changer de mot de passe</h2>
+    <form onSubmit={submit} className="flex flex-col gap-3 panel p-4">
+      <h2 className="panel-title">Changer de mot de passe</h2>
       <label className="flex flex-col gap-1 text-xs text-paper-500">
         Mot de passe actuel
         <input
@@ -177,7 +177,7 @@ function PasswordForm() {
       <button
         type="submit"
         disabled={saving}
-        className="border border-ink-600 py-2 text-sm text-paper-100 hover:border-gold-500 disabled:opacity-50"
+        className="btn btn-accent py-2 text-sm"
       >
         {saving ? "Modification…" : "Changer le mot de passe"}
       </button>

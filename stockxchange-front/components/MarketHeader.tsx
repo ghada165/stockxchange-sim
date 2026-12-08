@@ -24,32 +24,31 @@ export function MarketHeader({
 
   const trend = change > 0 ? "text-bid-400" : change < 0 ? "text-ask-400" : "text-paper-300";
 
+  // Bandeau de cotation sur une ligne, facon terminal: defile horizontalement sur petit ecran
   return (
-    <section className="border border-ink-700 px-4 py-3">
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-        <div>
-          <p className="text-xs text-paper-500">
-            {symbol} · {summary?.name ?? ""}
-            {summary?.status === "SUSPENDED" && <span className="ml-2 text-ask-400">cotation suspendue</span>}
-          </p>
-          <p className="flex items-baseline gap-3">
-            <span className={`num text-3xl font-medium ${trend}`}>{formatPrice(last)}</span>
-            <span className={`num text-sm ${trend}`}>{formatPercent(change)}</span>
-          </p>
-        </div>
+    <section className="flex items-center gap-x-6 overflow-x-auto border-b border-ink-700 bg-ink-900 px-4 py-2">
+      <div className="shrink-0">
+        <p className="flex items-baseline gap-2">
+          <span className="display text-xl text-paper-100">{symbol}</span>
+          {summary?.name && <span className="text-xs text-paper-500">{summary.name}</span>}
+        </p>
+        {summary?.status === "SUSPENDED" && <p className="text-xs text-ask-400">cotation suspendue</p>}
+      </div>
+      <p className="flex shrink-0 items-baseline gap-2">
+        <span className={`num text-2xl font-semibold tracking-tight ${trend}`}>{formatPrice(last)}</span>
+        <span className={`num text-sm ${trend}`}>{formatPercent(change)}</span>
+      </p>
+      <dl className="flex shrink-0 items-center gap-x-6 border-l border-ink-700 pl-6">
         <Stat label="Meilleur achat" value={formatPrice(bestBid)} tone="text-bid-400" />
         <Stat label="Meilleure vente" value={formatPrice(bestAsk)} tone="text-ask-400" />
         <Stat label="Spread" value={formatPrice(bestAsk - bestBid)} />
-        <Stat label="Prix de référence" value={formatPrice(reference)} />
-      </div>
-
-      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-ink-700 pt-3 sm:grid-cols-3 lg:grid-cols-6">
+        <Stat label="Réf." value={formatPrice(reference)} />
+        <Stat label="Haut 24 h" value={formatPrice(stats?.high)} />
+        <Stat label="Bas 24 h" value={formatPrice(stats?.low)} />
+        <Stat label="VWAP" value={formatPrice(stats?.averagePrice)} />
         <Stat label="Volume 24 h" value={formatQty(stats?.volume)} />
-        <Stat label="Montant échangé 24 h" value={formatMoney(stats?.turnover)} />
-        <Stat label="Prix moyen (VWAP)" value={formatPrice(stats?.averagePrice)} />
-        <Stat label="Plus haut 24 h" value={formatPrice(stats?.high)} />
-        <Stat label="Plus bas 24 h" value={formatPrice(stats?.low)} />
-        <Stat label="Exécutions 24 h" value={stats ? String(stats.tradeCount) : "—"} />
+        <Stat label="Montant 24 h" value={formatMoney(stats?.turnover)} />
+        <Stat label="Exécutions" value={stats ? String(stats.tradeCount) : "—"} />
       </dl>
     </section>
   );
@@ -57,9 +56,9 @@ export function MarketHeader({
 
 function Stat({ label, value, tone = "text-paper-100" }: { label: string; value: string; tone?: string }) {
   return (
-    <div>
-      <dt className="text-xs text-paper-500">{label}</dt>
-      <dd className={`num text-sm ${tone}`}>{value}</dd>
+    <div className="shrink-0">
+      <dt className="text-[11px] text-paper-500">{label}</dt>
+      <dd className={`num text-xs ${tone}`}>{value}</dd>
     </div>
   );
 }

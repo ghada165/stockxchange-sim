@@ -45,9 +45,14 @@ public class MarketSeeder implements CommandLineRunner {
     private TradingService tradingService;
     @Autowired
     private SymbolService symbolService;
+    @Autowired
+    private com.exchange.matching.cache.SymbolCatalog symbolCatalog;
 
     @Override
     public void run(String... args) {
+        // Une requete HTTP arrivee pendant le demarrage a pu mettre en cache une liste vide
+        // de symboles, avant leur creation par DataInitializer: on repart d'un cache propre.
+        symbolCatalog.evictAll();
         for (SymbolInfo symbol : symbolService.list()) {
             if (symbol.isTradable()) {
                 seed(symbol.symbol(), symbol.referencePrice());

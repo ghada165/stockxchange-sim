@@ -22,6 +22,9 @@ public class ActivityLogService {
     private ActivityLogRepository repository;
 
     public void record(String actor, ActivityType action, String details) {
+        if (com.exchange.matching.config.MarketBot.isBot(actor)) {
+            return; // les robots de demo noieraient le journal
+        }
         repository.save(new ActivityLogEntity(actor, action, details));
     }
 
