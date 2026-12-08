@@ -8,7 +8,7 @@ diffusion WebSocket du carnet d'ordres, avec un front Next.js.
 - **Backend** : Java 21, Spring Boot 3.3 (Web, Data JPA, Validation, WebSocket STOMP)
 - **Base** : PostgreSQL uniquement (application et tests) ; schéma géré par Flyway
 - **Front** : Next.js 16, React 19, Tailwind CSS 4, STOMP sur SockJS
-- **Tests** : JUnit 5, Mockito, MockMvc, AssertJ (168 tests : controllers, services, moteur, intégration)
+- **Tests** : JUnit 5, Mockito, MockMvc, AssertJ (225 tests : controllers, services, moteur, intégration) ; couverture JaCoCo ; intégration continue GitHub Actions
 - **Documentation API** : Swagger UI / OpenAPI 3 (springdoc-openapi)
 - **Cache** : Spring Cache + Caffeine (local), cache de second niveau Hibernate (JCache), Redis (distribué), ETag / Cache-Control (HTTP), cache du navigateur
 
@@ -23,6 +23,13 @@ Par défaut : PostgreSQL sur `localhost:5433` (conteneur du `docker-compose.yml`
 modifiables par `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Au premier démarrage, les
 symboles, les heures de marché et les comptes de démonstration sont créés, et
 un teneur de marché (`market-maker`) remplit le carnet de chaque symbole.
+
+Tout dans Docker (backend compris, sans Java ni Maven sur la machine) :
+```bash
+docker compose --profile app up -d --build
+```
+L'image est construite par le `Dockerfile` (compilation Maven, puis exécution sur un JRE seul) ;
+le backend répond sur http://localhost:8080.
 
 ### Front
 ```bash
@@ -57,14 +64,20 @@ Les tests d'intégration utilisent le même PostgreSQL que l'application, dans u
 (`exchange_test`), vidé puis recréé par Flyway à chaque lancement : les données de l'application
 (schéma `public`) ne sont pas touchées.
 
-168 tests, dont des tests unitaires pour **tous les controllers et tous les services** :
+Couverture de code (JaCoCo) : `mvn test -Pcoverage`, puis ouvrir `target/site/jacoco/index.html`.
+
+**Intégration continue** : à chaque push et pull request, `.github/workflows/ci.yml` lance tous les
+tests sur GitHub Actions avec un PostgreSQL et un Redis réels (tests Redis compris, ignorés par
+défaut en local) et publie le rapport de couverture.
+
+225 tests, dont des tests unitaires pour **tous les controllers et tous les services** :
 
 | Classe testée | Fichier de test | Technique |
 |---|---|---|
 | 7 controllers (`Auth`, `Order`, `Market`, `Wallet`, `History`, `Admin`, `SymbolAdmin`) | `controller/*ControllerTest` | `@WebMvcTest` + `MockMvc`, services en `@MockBean` : statut HTTP, corps JSON, validation, erreurs 400/401/403/404/409/422 |
-| 9 services (`Trading`, `SymbolAdmin`, `Auth`, `Admin`, `Reporting`, `MarketHours`, `Symbol`, `Token`, `ActivityLog`) | `service/*ServiceTest` | JUnit 5 + Mockito (`@Mock`, `ArgumentCaptor`, `InOrder`) ; `TradingServiceTest` utilise le vrai moteur et vérifie les soldes après règlement |
+| 10 services (`Trading`, `StopOrder`, `SymbolAdmin`, `Auth`, `Admin`, `Reporting`, `MarketHours`, `Symbol`, `Token`, `ActivityLog`) | `service/*ServiceTest` | JUnit 5 + Mockito (`@Mock`, `ArgumentCaptor`, `InOrder`) ; `TradingServiceTest` utilise le vrai moteur et vérifie les soldes après règlement |
 | Moteur, heures de marché, chandeliers | `engine/`, `model/`, `reporting/` | Tests unitaires et de concurrence |
-| Application complète | `ApiIntegrationTest` | Workflows du cahier des charges par HTTP, dont le CRUD complet d'un symbole |
+| Application complète | `ApiIntegrationTest` | Workflows du cahier des charges par HTTP, dont le CRUD complet d'un symbole et les ordres stop (déclenchement, rejet) |
 
 Le CRUD de référence pour le TP 5 est `SymbolAdminController` / `SymbolAdminService`.
 
@@ -74,7 +87,7 @@ Le CRUD de référence pour le TP 5 est `SymbolAdminController` / `SymbolAdminSe
 |---|---|---|
 | Auth & Utilisateurs | Inscription / connexion **JWT**, déconnexion (révocation), changement de mot de passe, verrouillage après 5 échecs, profil, attribution de rôle Trader / Admin | `AuthController`, `AuthService`, `TokenService`, `SecurityConfig`, package `security/` |
 | Marché | Symboles en base, prix courant, **historique de prix** (chandeliers 1m/5m/15m/1h), **heures d'ouverture** | `MarketController`, `SymbolService`, `MarketHoursService`, `ReportingService` |
-| Ordres | LIMIT / MARKET, annulation, ordres en cours et historique | `OrderController`, `TradingService` |
+| Ordres | LIMIT / MARKET / STOP (déclenché par le dernier cours, puis exécuté au marché), annulation, ordres en cours et historique | `OrderController`, `TradingService`, `StopOrderService` |
 | Matching Engine | Priorité prix puis temps, exécution totale ou partielle, un carnet par symbole | `engine/` |
 | Wallet & Positions | Solde disponible / bloqué, blocage des fonds (BUY) et des actions (SELL), règlement | `TradingService`, `WalletController` |
 | Notification temps réel | Carnet et trades en direct (WebSocket STOMP) | `event/MarketBroadcaster` |
@@ -223,7 +236,7 @@ WebSocket (STOMP sur `/ws`, public) : `/topic/market/{symbol}/orderbook` et `/to
 src/main/java/com/exchange/matching/
 ├── model/        Order, Trade (record), enums — domaine pur, sans framework
 ├── engine/       OrderBook, MatchingEngine, MatchResult — cœur algorithmique
-├── service/      TradingService (réservation, règlement), AuthService, TokenService,
+├── service/      TradingService (réservation, règlement), StopOrderService (ordres stop), AuthService, TokenService,
 │                 SymbolService, SymbolAdminService, MarketHoursService, ReportingService, AdminService, ActivityLogService
 ├── reporting/    CandleAggregator, TradeStats — calculs de reporting purs
 ├── controller/   Auth, Order, Market, Wallet, History, Admin, SymbolAdmin + GlobalExceptionHandler
@@ -246,6 +259,9 @@ stockxchange-front/   Interface Next.js
   le règlement en base échouait après un match, mémoire et base
   divergeraient. En production, on utiliserait un journal d'événements
   (event sourcing / outbox pattern).
+- **Ordres stop** : un stop passe à `TRIGGERED` dans la même transaction que l'enregistrement de son
+  ordre au marché. Si l'application s'arrête entre les deux, rien n'est commité : le stop reste en
+  attente et repart au prochain cours.
 - **Authentification** : JWT signé en HMAC-SHA256 (signé, pas chiffré : il ne contient aucun secret).
   Changer `exchange.security.jwt-secret` et le mot de passe admin en production
   (variables `EXCHANGE_SECURITY_JWT_SECRET` et `EXCHANGE_SECURITY_ADMIN_PASSWORD`).

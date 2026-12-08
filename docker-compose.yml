@@ -37,6 +37,23 @@ services:
       timeout: 3s
       retries: 5
 
+  # Le backend lui-meme (facultatif: sinon "mvn spring-boot:run" sur la machine).
+  #   docker compose --profile app up -d --build
+  # Dans le reseau Docker, PostgreSQL et Redis sont joints par leur nom de service et leur port interne.
+  app:
+    build: .
+    container_name: stockxchange-app
+    profiles: ["app"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      REDIS_HOST: redis
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   redisinsight:
     image: redis/redisinsight:2.60
     profiles: ["tools"]

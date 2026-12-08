@@ -101,9 +101,14 @@ class TradingServiceTest {
         engine = new MatchingEngine();
         ExchangeProperties properties = new ExchangeProperties(new BigDecimal("100000"), new BigDecimal("100"),
             List.of(), false, false, null, null);
+        TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
+        // Les deux services se connaissent (un stop declenche repasse par TradingService): on branche les vrais
+        StopOrderService stopOrders = new StopOrderService();
         service = TestInjection.inject(new TradingService(), engine, orderRepository, tradeRepository, walletRepository,
-            positionRepository, broadcaster, properties, new TransactionTemplate(mock(PlatformTransactionManager.class)),
-            symbolService, marketHours, userRepository, activityLog, marketDataCache);
+            positionRepository, broadcaster, properties, transactions,
+            symbolService, marketHours, userRepository, activityLog, marketDataCache, stopOrders);
+        TestInjection.inject(stopOrders, orderRepository, tradeRepository, walletRepository, symbolService,
+            activityLog, transactions, service);
 
         SymbolInfo apple = new SymbolInfo(AAPL, "Apple Inc.", new BigDecimal("230.00"), AccountStatus.ACTIVE);
         when(symbolService.require(AAPL)).thenReturn(apple);
@@ -397,7 +402,7 @@ class TradingServiceTest {
         stubStops();
         account("alice", "100000", "100");
         when(orderRepository.countByUserIdAndTypeAndStatus("alice", OrderType.STOP, OrderStatus.OPEN))
-            .thenReturn((long) TradingService.MAX_OPEN_STOPS);
+            .thenReturn((long) StopOrderService.MAX_OPEN_STOPS);
 
         assertThatThrownBy(() -> service.placeOrder("alice", stop(OrderSide.SELL, "200", "1")))
             .isInstanceOf(IllegalStateException.class);
@@ -413,6 +418,38 @@ class TradingServiceTest {
 
         assertThat(orders.get(stopId).getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThatThrownBy(() -> service.cancelOrder("alice", stopId)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void stop_triggeredWithoutCounterparty_isRejected() {
+        stubStops();
+        for (String u : List.of("alice", "bob", "carol")) account(u, "100000", "100");
+        String stopId = service.placeOrder("alice", stop(OrderSide.BUY, "235", "5")).order().id();
+
+        // Trade a 236 >= 235: le stop est atteint, mais il ne reste aucune vente dans le carnet
+        service.placeOrder("bob", limit(OrderSide.SELL, "236", "1"));
+        service.placeOrder("carol", limit(OrderSide.BUY, "236", "1"));
+
+        assertThat(orders.get(stopId).getStatus()).isEqualTo(OrderStatus.REJECTED);
+        verify(activityLog).record(eq("alice"), eq(ActivityType.ORDER_REJECTED), contains("declenche mais rejete"));
+        assertThat(wallet("alice").getLockedBalance()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void stop_reachedByATradeArrivedDuringPlacement_isTriggeredAtOnce() {
+        stubStops();
+        for (String u : List.of("alice", "bob")) account(u, "100000", "100");
+        service.placeOrder("bob", limit(OrderSide.BUY, "224", "10"));
+        // 1re lecture du cours (controle du seuil): 230. 2e lecture, stop enregistre: un trade a 224 est passe.
+        TradeEntity passed = mock(TradeEntity.class);
+        when(passed.getPrice()).thenReturn(new BigDecimal("224"));
+        when(tradeRepository.findTopBySymbolOrderByExecutedAtDesc(AAPL))
+            .thenReturn(Optional.empty(), Optional.of(passed));
+
+        PlaceOrderResponse response = service.placeOrder("alice", stop(OrderSide.SELL, "225", "5"));
+
+        assertThat(response.order().status()).isEqualTo(OrderStatus.TRIGGERED);
+        assertThat(aapl("alice").getQuantity()).isEqualByComparingTo("95");
     }
 
     // ------------------------------------------------------------------

@@ -332,6 +332,72 @@ class ApiIntegrationTest {
             .andExpect(status().isForbidden());
     }
 
+    // ------------------------------------------------------------------
+    // Ordres stop (GOOGL et TSLA: carnets que les autres tests ne touchent pas)
+    // ------------------------------------------------------------------
+
+    @Test
+    void ordre_stop_declenche_par_le_cours_puis_execute_au_marche() throws Exception {
+        String token = register("stopa", "motdepasse1");
+
+        // Dernier cours GOOGL = reference 170.00; premiere vente du carnet a 170.34
+        String stop = mvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"symbol\":\"GOOGL\",\"side\":\"BUY\",\"type\":\"STOP\",\"price\":170.10,\"quantity\":2}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.order.status").value("OPEN"))
+            .andReturn().getResponse().getContentAsString();
+        String stopId = json.readTree(stop).get("order").get("id").asText();
+
+        // Achat au marche: trade a 170.34 >= 170.10, le stop part a son tour au marche
+        mvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"symbol\":\"GOOGL\",\"side\":\"BUY\",\"type\":\"MARKET\",\"quantity\":1}"))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/orders/my").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id == '" + stopId + "')].status").value(org.hamcrest.Matchers.hasItem("TRIGGERED")))
+            .andExpect(jsonPath("$[?(@.type == 'MARKET' && @.status == 'FILLED')]", org.hamcrest.Matchers.hasSize(2)));
+        mvc.perform(get("/api/wallet").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.positions[?(@.symbol == 'GOOGL')].quantity").value(org.hamcrest.Matchers.hasItem(103.0)))
+            .andExpect(jsonPath("$.lockedBalance").value(0.0));
+    }
+
+    @Test
+    void ordre_stop_declenche_sans_fonds_suffisants_est_rejete_sans_rien_bloquer() throws Exception {
+        String token = register("stopb", "motdepasse1");
+
+        // 95 000 $ bloques par un achat limite loin du marche: il reste 5 000 $ disponibles
+        mvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"symbol\":\"TSLA\",\"side\":\"BUY\",\"type\":\"LIMIT\",\"price\":100.00,\"quantity\":950}"))
+            .andExpect(status().isCreated());
+        // Stop d'achat de 39 TSLA: au declenchement il faudra reserver 39 x 252.50 = 9 847,50 $
+        String stop = mvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"symbol\":\"TSLA\",\"side\":\"BUY\",\"type\":\"STOP\",\"price\":250.10,\"quantity\":39}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        String stopId = json.readTree(stop).get("order").get("id").asText();
+
+        // Trade a 250.50: le stop est atteint, la reservation echoue, sa transaction est annulee
+        mvc.perform(post("/api/orders").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"symbol\":\"TSLA\",\"side\":\"BUY\",\"type\":\"MARKET\",\"quantity\":1}"))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/orders/my").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.id == '" + stopId + "')].status").value(org.hamcrest.Matchers.hasItem("REJECTED")))
+            .andExpect(jsonPath("$[?(@.type == 'MARKET')]", org.hamcrest.Matchers.hasSize(1)));
+        mvc.perform(get("/api/wallet").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.lockedBalance").value(95000.0))
+            .andExpect(jsonPath("$.positions[?(@.symbol == 'TSLA')].quantity").value(org.hamcrest.Matchers.hasItem(101.0)));
+    }
+
     // --- Helpers ---
 
     private String register(String username, String password) throws Exception {

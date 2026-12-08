@@ -1,0 +1,7 @@
+# Seuls pom.xml et src/ servent a construire l'image du backend
+.git
+.github
+target
+data
+stockxchange-front
+*.md

@@ -96,12 +96,31 @@ public class TradingService {
     private UserRepository userRepository;
     @Autowired
     private ActivityLogService activityLog;
+    @Autowired
+    private StopOrderService stopOrders;
 
     // ------------------------------------------------------------------
     // Placement d'ordre
     // ------------------------------------------------------------------
 
     public PlaceOrderResponse placeOrder(String userId, PlaceOrderRequest request) {
+        return submit(userId, request, null);
+    }
+
+    /**
+     * Ordre MARKET qui remplace un stop declenche (appele par StopOrderService). Le stop passe
+     * a TRIGGERED dans la MEME transaction que l'enregistrement de l'ordre: soit les deux sont
+     * commites, soit aucun. Un arret de l'application entre les deux ne peut donc plus laisser
+     * un stop "declenche" sans ordre; il reste OPEN et repart au prochain cours.
+     *
+     * @throws StopOrderService.StopNoLongerWaitingException si le stop n'est plus OPEN
+     *         (deja pris par un autre thread, ou annule entre-temps)
+     */
+    public PlaceOrderResponse placeTriggeredStop(String stopId, String userId, PlaceOrderRequest request) {
+        return submit(userId, request, stopId);
+    }
+
+    private PlaceOrderResponse submit(String userId, PlaceOrderRequest request, String triggeredStopId) {
         try {
             checkAllowed(userId, request);
         } catch (MarketClosedException | ForbiddenOperationException e) {
@@ -110,7 +129,11 @@ public class TradingService {
         }
 
         if (request.type() == OrderType.STOP) {
-            return placeStop(userId, request);
+            // Hors du carnet: enregistre, plafonne et declenche par StopOrderService
+            OrderResponse stop = stopOrders.place(userId, request);
+            activityLog.record(userId, ActivityType.ORDER_PLACED, describe(request) + " -> STOP en attente");
+            broadcast(request.symbol(), List.of());
+            return new PlaceOrderResponse(stop, List.of());
         }
 
         Order order = buildOrder(userId, request);
@@ -118,6 +141,10 @@ public class TradingService {
 
         // 1. Reservation + enregistrement de l'ordre (transaction courte)
         transactionTemplate.executeWithoutResult(status -> {
+            if (triggeredStopId != null
+                && orderRepository.switchStatus(triggeredStopId, OrderStatus.OPEN, OrderStatus.TRIGGERED) != 1) {
+                throw new StopOrderService.StopNoLongerWaitingException(triggeredStopId);
+            }
             ensureAccount(userId);
             reserve(userId, order.getSide(), order.getSymbol(), reservationPrice, order.getQuantity());
             orderRepository.save(toNewEntity(order, reservationPrice));
@@ -138,103 +165,10 @@ public class TradingService {
                 + " (" + executed.stripTrailingZeros().toPlainString() + " executee(s), " + result.trades().size() + " trade(s))");
         }
         if (!result.trades().isEmpty()) {
-            onTrade(order.getSymbol(), result.trades().get(result.trades().size() - 1).price());
+            // Nouveau dernier cours: des stops en attente sont peut-etre atteints
+            stopOrders.onLastPrice(order.getSymbol(), result.trades().get(result.trades().size() - 1).price());
         }
         return PlaceOrderResponse.of(order, result);
-    }
-
-    // ------------------------------------------------------------------
-    // Ordres stop
-    // ------------------------------------------------------------------
-
-    /**
-     * Enregistre un ordre stop, sans passer par le carnet. Rien n'est bloque: les fonds
-     * (achat) ou les actions (vente) sont verifies au declenchement, comme pour tout
-     * ordre MARKET. Le seuil doit encore etre a atteindre, sinon c'est un ordre au marche.
-     */
-    private PlaceOrderResponse placeStop(String userId, PlaceOrderRequest request) {
-        BigDecimal last = lastPrice(request.symbol());
-        boolean reached = request.side() == OrderSide.BUY
-            ? last.compareTo(request.price()) >= 0
-            : last.compareTo(request.price()) <= 0;
-        if (reached) {
-            throw new IllegalArgumentException("Seuil deja atteint (dernier cours " + last.toPlainString()
-                + "): " + (request.side() == OrderSide.BUY ? "un stop d'achat doit etre au-dessus" : "un stop de vente doit etre en dessous")
-                + " du cours; passez plutot un ordre au marche");
-        }
-        Instant now = Instant.now();
-        OrderEntity stop = new OrderEntity(java.util.UUID.randomUUID().toString(), userId, request.symbol(),
-            request.side(), OrderType.STOP, request.price(), null, request.quantity(), request.quantity(),
-            OrderStatus.OPEN, now, 0L);
-        transactionTemplate.executeWithoutResult(status -> {
-            ensureAccount(userId);
-            // Verrou du wallet: deux stops envoyes en meme temps par ce compte comptent l'un apres l'autre
-            lockWallet(userId);
-            if (orderRepository.countByUserIdAndTypeAndStatus(userId, OrderType.STOP, OrderStatus.OPEN) >= MAX_OPEN_STOPS) {
-                throw new IllegalStateException("Maximum " + MAX_OPEN_STOPS + " ordres stop en attente par compte");
-            }
-            orderRepository.save(stop);
-        });
-        activityLog.record(userId, ActivityType.ORDER_PLACED, describe(request) + " -> STOP en attente");
-        broadcast(request.symbol(), List.of());
-        return new PlaceOrderResponse(new OrderResponse(stop.getId(), stop.getSymbol(), stop.getSide(), OrderType.STOP,
-            stop.getPrice(), stop.getQuantity(), stop.getRemainingQuantity(), OrderStatus.OPEN, now), List.of());
-    }
-
-    private BigDecimal lastPrice(String symbol) {
-        return tradeRepository.findTopBySymbolOrderByExecutedAtDesc(symbol)
-            .map(TradeEntity::getPrice)
-            .orElseGet(() -> symbolService.require(symbol).referencePrice());
-    }
-
-    /** Plafond d'ordres stop en attente par compte. */
-    static final int MAX_OPEN_STOPS = 20;
-
-    /** Cours a traiter pour les stops, par thread: une cascade de declenchements reste une boucle, jamais une recursion. */
-    private final ThreadLocal<java.util.ArrayDeque<Map.Entry<String, BigDecimal>>> pendingStopChecks = new ThreadLocal<>();
-
-    /**
-     * Nouveau dernier cours: declenche les stops atteints. Les ordres MARKET qu'ils envoient
-     * produisent de nouveaux cours, mis en file et traites par la boucle du premier appel.
-     */
-    private void onTrade(String symbol, BigDecimal last) {
-        java.util.ArrayDeque<Map.Entry<String, BigDecimal>> queue = pendingStopChecks.get();
-        if (queue != null) {
-            queue.add(Map.entry(symbol, last)); // deja dans une cascade sur ce thread
-            return;
-        }
-        queue = new java.util.ArrayDeque<>();
-        queue.add(Map.entry(symbol, last));
-        pendingStopChecks.set(queue);
-        try {
-            while (!queue.isEmpty()) {
-                Map.Entry<String, BigDecimal> next = queue.poll();
-                triggerStops(next.getKey(), next.getValue());
-            }
-        } finally {
-            pendingStopChecks.remove();
-        }
-    }
-
-    /**
-     * Declenche les stops dont le seuil est atteint par ce cours: chacun est d'abord marque
-     * TRIGGERED (un seul thread l'obtient), puis remplace par un ordre MARKET de meme sens et quantite.
-     */
-    void triggerStops(String symbol, BigDecimal last) {
-        for (OrderEntity stop : orderRepository.findReachedStops(symbol, last)) {
-            if (orderRepository.switchStatus(stop.getId(), OrderStatus.OPEN, OrderStatus.TRIGGERED) != 1) {
-                continue;
-            }
-            try {
-                placeOrder(stop.getUserId(), new PlaceOrderRequest(symbol, stop.getSide(), OrderType.MARKET, null,
-                    stop.getQuantity()));
-            } catch (RuntimeException e) {
-                // Fonds ou titres insuffisants, carnet vide, marche ferme...: le stop est rejete
-                orderRepository.switchStatus(stop.getId(), OrderStatus.TRIGGERED, OrderStatus.REJECTED);
-                activityLog.record(stop.getUserId(), ActivityType.ORDER_REJECTED,
-                    "Stop " + stop.getSide() + " " + symbol + " declenche mais rejete: " + e.getMessage());
-            }
-        }
     }
 
     /**
@@ -431,10 +365,7 @@ public class TradingService {
         String symbol = snapshot.getSymbol();
 
         if (snapshot.getType() == OrderType.STOP) {
-            // Hors du carnet et rien de bloque: il suffit de l'obtenir avant un declenchement.
-            if (orderRepository.switchStatus(orderId, OrderStatus.OPEN, OrderStatus.CANCELLED) != 1) {
-                throw new IllegalStateException("Cet ordre stop n'est plus en attente");
-            }
+            stopOrders.cancel(orderId);
             activityLog.record(userId, ActivityType.ORDER_CANCELLED, "STOP " + snapshot.getSide() + " " + symbol
                 + " (ordre " + orderId.substring(0, 8) + ")");
             broadcast(symbol, List.of());
