@@ -2,8 +2,8 @@ import { cached, invalidate } from "./clientCache";
 import { getSession, setSession, Session, SessionUser } from "./session";
 
 export type OrderSide = "BUY" | "SELL";
-export type OrderType = "LIMIT" | "MARKET";
-export type OrderStatus = "OPEN" | "PARTIALLY_FILLED" | "FILLED" | "CANCELLED" | "REJECTED";
+export type OrderType = "LIMIT" | "MARKET" | "STOP";
+export type OrderStatus = "OPEN" | "PARTIALLY_FILLED" | "FILLED" | "CANCELLED" | "REJECTED" | "TRIGGERED";
 export type AccountStatus = "ACTIVE" | "SUSPENDED";
 export type DayOfWeek = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
 

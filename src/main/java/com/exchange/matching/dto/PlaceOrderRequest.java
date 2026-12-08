@@ -24,10 +24,10 @@ public record PlaceOrderRequest(
     @NotNull(message = "side est requis (BUY ou SELL)")
     OrderSide side,
 
-    @NotNull(message = "type est requis (LIMIT ou MARKET)")
+    @NotNull(message = "type est requis (LIMIT, MARKET ou STOP)")
     OrderType type,
 
-    // null autorise uniquement si type == MARKET (verifie dans le service)
+    // LIMIT: prix limite; STOP: seuil de declenchement; null seulement pour MARKET (verifie dans le service)
     @DecimalMin(value = "0.01", message = "price doit etre au moins 0.01")
     @Digits(integer = 13, fraction = 2, message = "price: 2 decimales maximum")
     BigDecimal price,

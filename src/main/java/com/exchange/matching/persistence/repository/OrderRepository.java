@@ -28,6 +28,14 @@ public interface OrderRepository extends JpaRepository<OrderEntity, String> {
     @Query("delete from OrderEntity o where o.symbol = :symbol")
     int deleteAllBySymbol(String symbol);
 
+    List<OrderEntity> findBySymbolAndTypeAndStatus(String symbol, com.exchange.matching.model.OrderType type, OrderStatus status);
+
+    /** Passe un ordre de `from` a `to` seulement s'il y est encore: 1 si ce thread l'a obtenu, 0 sinon. */
+    @Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update OrderEntity o set o.status = :to where o.id = :id and o.status = :from")
+    int switchStatus(String id, OrderStatus from, OrderStatus to);
+
     /** Purge des ordres termines (executes, annules) de ces comptes, passes avant `before`. */
     @Modifying
     @org.springframework.transaction.annotation.Transactional

@@ -14,5 +14,7 @@ public enum OrderStatus {
     CANCELLED,
 
     /** Rejete a la validation (ex: solde insuffisant, marche ferme). */
-    REJECTED
+    REJECTED,
+    /** Ordre stop dont le seuil a ete atteint: remplace par un ordre MARKET. */
+    TRIGGERED
 }

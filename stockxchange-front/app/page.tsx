@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 // Corbeille du New York Stock Exchange, 26 septembre 1963. Photo de Thomas J. O'Halloran (Library of Congress),
 // domaine public: https://commons.wikimedia.org/wiki/File:NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg
 const HERO_PHOTO =
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ea/NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg/1920px-NY_stock_exchange_traders_floor_LC-U9-10548-6.jpg";
+  "/hero-nyse-1963.jpg"; // copie locale (domaine public, Library of Congress / Wikimedia Commons)
 
 /** Parcours reel d'un ordre dans le moteur: c'est une sequence, d'ou la numerotation. */
 const STEPS = [

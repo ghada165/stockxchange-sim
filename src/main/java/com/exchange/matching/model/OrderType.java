@@ -11,5 +11,11 @@ public enum OrderType {
      * Ordre au marche: execute immediatement au meilleur prix disponible,
      * sans limite de prix. N'entre jamais dans le carnet.
      */
-    MARKET
+    MARKET,
+    /**
+     * Ordre stop: attend hors du carnet que le dernier cours atteigne le seuil
+     * (prix), puis devient un ordre MARKET. Un stop d'achat se declenche quand
+     * le cours monte jusqu'au seuil, un stop de vente quand il descend jusqu'au seuil.
+     */
+    STOP
 }

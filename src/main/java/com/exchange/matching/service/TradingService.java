@@ -16,6 +16,7 @@ import com.exchange.matching.event.MarketEvent;
 import com.exchange.matching.exception.InsufficientFundsException;
 import com.exchange.matching.exception.OrderNotFoundException;
 import com.exchange.matching.model.*;
+import java.time.Instant;
 import com.exchange.matching.persistence.entity.OrderEntity;
 import com.exchange.matching.persistence.entity.PositionEntity;
 import com.exchange.matching.persistence.entity.TradeEntity;
@@ -108,6 +109,10 @@ public class TradingService {
             throw e;
         }
 
+        if (request.type() == OrderType.STOP) {
+            return placeStop(userId, request);
+        }
+
         Order order = buildOrder(userId, request);
         BigDecimal reservationPrice = order.getType() == OrderType.LIMIT ? order.getPrice() : order.getPriceCap();
 
@@ -132,7 +137,74 @@ public class TradingService {
             activityLog.record(userId, ActivityType.ORDER_PLACED, describe(request) + " -> " + result.status()
                 + " (" + executed.stripTrailingZeros().toPlainString() + " executee(s), " + result.trades().size() + " trade(s))");
         }
+        if (!result.trades().isEmpty()) {
+            triggerStops(order.getSymbol(), result.trades().get(result.trades().size() - 1).price());
+        }
         return PlaceOrderResponse.of(order, result);
+    }
+
+    // ------------------------------------------------------------------
+    // Ordres stop
+    // ------------------------------------------------------------------
+
+    /**
+     * Enregistre un ordre stop, sans passer par le carnet. Rien n'est bloque: les fonds
+     * (achat) ou les actions (vente) sont verifies au declenchement, comme pour tout
+     * ordre MARKET. Le seuil doit encore etre a atteindre, sinon c'est un ordre au marche.
+     */
+    private PlaceOrderResponse placeStop(String userId, PlaceOrderRequest request) {
+        BigDecimal last = lastPrice(request.symbol());
+        boolean reached = request.side() == OrderSide.BUY
+            ? last.compareTo(request.price()) >= 0
+            : last.compareTo(request.price()) <= 0;
+        if (reached) {
+            throw new IllegalArgumentException("Seuil deja atteint (dernier cours " + last.toPlainString()
+                + "): " + (request.side() == OrderSide.BUY ? "un stop d'achat doit etre au-dessus" : "un stop de vente doit etre en dessous")
+                + " du cours; passez plutot un ordre au marche");
+        }
+        Instant now = Instant.now();
+        OrderEntity stop = new OrderEntity(java.util.UUID.randomUUID().toString(), userId, request.symbol(),
+            request.side(), OrderType.STOP, request.price(), null, request.quantity(), request.quantity(),
+            OrderStatus.OPEN, now, 0L);
+        transactionTemplate.executeWithoutResult(status -> {
+            ensureAccount(userId);
+            orderRepository.save(stop);
+        });
+        activityLog.record(userId, ActivityType.ORDER_PLACED, describe(request) + " -> STOP en attente");
+        broadcast(request.symbol(), List.of());
+        return new PlaceOrderResponse(new OrderResponse(stop.getId(), stop.getSymbol(), stop.getSide(), OrderType.STOP,
+            stop.getPrice(), stop.getQuantity(), stop.getRemainingQuantity(), OrderStatus.OPEN, now), List.of());
+    }
+
+    private BigDecimal lastPrice(String symbol) {
+        return tradeRepository.findTopBySymbolOrderByExecutedAtDesc(symbol)
+            .map(TradeEntity::getPrice)
+            .orElseGet(() -> symbolService.require(symbol).referencePrice());
+    }
+
+    /**
+     * Declenche les stops dont le seuil est atteint par ce dernier cours: chacun est
+     * d'abord marque TRIGGERED (un seul thread l'obtient), puis remplace par un ordre
+     * MARKET de meme sens et quantite. Ses executions peuvent a leur tour en declencher d'autres.
+     */
+    void triggerStops(String symbol, BigDecimal last) {
+        for (OrderEntity stop : orderRepository.findBySymbolAndTypeAndStatus(symbol, OrderType.STOP, OrderStatus.OPEN)) {
+            boolean reached = stop.getSide() == OrderSide.BUY
+                ? last.compareTo(stop.getPrice()) >= 0
+                : last.compareTo(stop.getPrice()) <= 0;
+            if (!reached || orderRepository.switchStatus(stop.getId(), OrderStatus.OPEN, OrderStatus.TRIGGERED) != 1) {
+                continue;
+            }
+            try {
+                placeOrder(stop.getUserId(), new PlaceOrderRequest(symbol, stop.getSide(), OrderType.MARKET, null,
+                    stop.getQuantity()));
+            } catch (RuntimeException e) {
+                // Fonds ou titres insuffisants, carnet vide, marche ferme...: le stop est rejete
+                orderRepository.switchStatus(stop.getId(), OrderStatus.TRIGGERED, OrderStatus.REJECTED);
+                activityLog.record(stop.getUserId(), ActivityType.ORDER_REJECTED,
+                    "Stop " + stop.getSide() + " " + symbol + " declenche mais rejete: " + e.getMessage());
+            }
+        }
     }
 
     /**
@@ -166,6 +238,9 @@ public class TradingService {
             case PlaceOrderRequest(String symbol, OrderSide side, OrderType type, BigDecimal price, BigDecimal quantity)
                 when type == OrderType.LIMIT && price == null ->
                 throw new IllegalArgumentException("Un ordre LIMIT doit avoir un prix");
+            case PlaceOrderRequest(String symbol, OrderSide side, OrderType type, BigDecimal price, BigDecimal quantity)
+                when type == OrderType.STOP && price == null ->
+                throw new IllegalArgumentException("Un ordre STOP doit avoir un prix de declenchement");
             case PlaceOrderRequest(String symbol, OrderSide side, OrderType type, BigDecimal price, BigDecimal quantity)
                 when type == OrderType.MARKET && price != null ->
                 throw new IllegalArgumentException("Un ordre MARKET ne doit pas avoir de prix");
@@ -324,6 +399,17 @@ public class TradingService {
             .filter(o -> o.getUserId().equals(userId)) // ne pas reveler l'existence de l'ordre d'autrui
             .orElseThrow(() -> new OrderNotFoundException(orderId));
         String symbol = snapshot.getSymbol();
+
+        if (snapshot.getType() == OrderType.STOP) {
+            // Hors du carnet et rien de bloque: il suffit de l'obtenir avant un declenchement.
+            if (orderRepository.switchStatus(orderId, OrderStatus.OPEN, OrderStatus.CANCELLED) != 1) {
+                throw new IllegalStateException("Cet ordre stop n'est plus en attente");
+            }
+            activityLog.record(userId, ActivityType.ORDER_CANCELLED, "STOP " + snapshot.getSide() + " " + symbol
+                + " (ordre " + orderId.substring(0, 8) + ")");
+            broadcast(symbol, List.of());
+            return;
+        }
 
         transactionTemplate.executeWithoutResult(status -> {
             // Meme ordre de verrouillage que le reglement: compte, puis ordre.

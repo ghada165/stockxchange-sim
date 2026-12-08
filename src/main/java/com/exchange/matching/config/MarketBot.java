@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Robots de marche de demonstration: quelques comptes systeme ("bot-1"...)
+ * Robots de marche de demonstration: quelques comptes systeme ("bot:1"...)
  * passent des ordres a cours limite autour d'une "juste valeur" qui suit une
  * marche aleatoire rappelee vers le prix de reference, et des ordres au marche
  * qui provoquent des transactions. Le carnet se remplit et les cours bougent.
@@ -44,7 +44,8 @@ public class MarketBot {
 
     private static final Logger log = LoggerFactory.getLogger(MarketBot.class);
 
-    static final String PREFIX = "bot-";
+    // ":" est refuse dans un nom d'utilisateur: aucun compte reel ne peut porter ces identifiants
+    static final String PREFIX = "bot:";
     private static final int BOTS = 6;
     private static final int MAX_OPEN_PER_BOT = 6;     // par symbole: au-dela, on annule le plus ancien
     private static final double VOLATILITY = 0.0012;   // ecart type du pas de la marche aleatoire

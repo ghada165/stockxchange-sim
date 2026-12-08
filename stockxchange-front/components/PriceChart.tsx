@@ -15,6 +15,7 @@ import {
 } from "lightweight-charts";
 import { Candle, toNumber } from "@/lib/api";
 import { formatPercent, formatPrice, formatQty } from "@/lib/format";
+import { sma } from "@/lib/market";
 import { useTheme } from "@/lib/theme";
 import { setPref, usePref } from "@/lib/prefs";
 
@@ -51,18 +52,6 @@ function toBars(candles: Candle[]): Bar[] {
       volume: toNumber(c.volume),
     };
   });
-}
-
-/** Moyenne mobile simple des clotures; vide tant qu'il n'y a pas `period` points. */
-export function sma(bars: Bar[], period: number) {
-  const out: { time: UTCTimestamp; value: number }[] = [];
-  let sum = 0;
-  bars.forEach((b, i) => {
-    sum += b.close;
-    if (i >= period) sum -= bars[i - period].close;
-    if (i >= period - 1) out.push({ time: b.time, value: sum / period });
-  });
-  return out;
 }
 
 /** Nombre de chandeliers affiches a l'ouverture: assez pour remplir la largeur sans les ecraser. */
@@ -130,6 +119,8 @@ export function PriceChart({
         horzLines: { color: cssVar("--ink-800") },
       },
       crosshair: { mode: CrosshairMode.Normal },
+      // Sur ecran tactile, un glisser vertical fait defiler la page au lieu d'etre capte par le graphique
+      handleScroll: { vertTouchDrag: false },
       rightPriceScale: { borderColor: cssVar("--ink-700") },
       timeScale: { borderColor: cssVar("--ink-700"), timeVisible: true, secondsVisible: false, barSpacing: 10, rightOffset: 6 },
       localization: { locale: "fr-FR", priceFormatter: (p: number) => formatPrice(p) },

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, OrderBookResponse, OrderSide, OrderType, toNumber, WalletResponse } from "@/lib/api";
 import { formatMoney, formatPrice, formatQty } from "@/lib/format";
+import { estimateMarket, maxMarketBuy } from "@/lib/market";
 import { usePref } from "@/lib/prefs";
 
 interface OrderFormProps {
@@ -18,37 +19,6 @@ interface OrderFormProps {
 
 /** Raccourcis de quantite: part du cash (achat) ou des titres disponibles (vente). */
 const SHARES_OF = [25, 50, 75, 100];
-
-/** Cout estime d'un ordre MARKET en consommant le carnet oppose niveau par niveau. */
-function estimateMarket(book: OrderBookResponse | null, side: OrderSide, qty: number) {
-  const levels = side === "BUY" ? book?.asks ?? [] : book?.bids ?? [];
-  let remaining = qty;
-  let total = 0;
-  for (const level of levels) {
-    if (remaining <= 0) break;
-    const take = Math.min(remaining, toNumber(level.totalQuantity));
-    total += take * toNumber(level.price);
-    remaining -= take;
-  }
-  return { total, filled: qty - remaining, shortfall: remaining };
-}
-
-/**
- * Plus grande quantite achetable au marche avec `cash`: le serveur bloque quantite x prix
- * du dernier niveau a consommer, donc on teste chaque niveau comme pire prix.
- */
-function maxMarketBuy(book: OrderBookResponse | null, cash: number) {
-  let cumulative = 0;
-  let best = 0;
-  for (const level of book?.asks ?? []) {
-    const before = cumulative;
-    cumulative += toNumber(level.totalQuantity);
-    const qty = Math.min(cumulative, Math.floor(cash / toNumber(level.price)));
-    if (qty <= before) break;
-    best = qty;
-  }
-  return best;
-}
 
 export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, onPlaced }: OrderFormProps) {
   const [side, setSide] = useState<OrderSide>("BUY");
@@ -82,7 +52,8 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
   const availableShares = toNumber(position?.availableQuantity);
 
   const market = type === "MARKET" && qty > 0 ? estimateMarket(book, side, qty) : null;
-  const total = type === "LIMIT" ? qty * Number(price) : market?.total ?? NaN;
+  // Stop: montant indicatif au seuil, le prix reel sera celui du marche au declenchement
+  const total = type === "MARKET" ? market?.total ?? NaN : qty * Number(price);
 
   let warning: string | null = null;
   if (qty > 0) {
@@ -93,7 +64,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
   }
 
   // Prix de reference pour les raccourcis en %: la limite saisie, sinon la meilleure vente (achat)
-  const unitPrice = type === "LIMIT" && Number(price) > 0 ? Number(price) : toNumber(book?.asks[0]?.price);
+  const unitPrice = type !== "MARKET" && Number(price) > 0 ? Number(price) : toNumber(book?.asks[0]?.price);
 
   function applyShare(pct: number) {
     const budget = (availableCash * pct) / 100;
@@ -124,7 +95,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
         symbol,
         side,
         type,
-        price: type === "LIMIT" ? Number(price) : undefined,
+        price: type === "MARKET" ? undefined : Number(price),
         quantity: qty,
       });
       const executed = response.trades.reduce((sum, t) => sum + toNumber(t.quantity), 0);
@@ -137,6 +108,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
           executed > 0
             ? `Exécuté en partie (${formatQty(executed)}), reliquat annulé`
             : "Ordre annulé: il aurait croisé l'un de vos propres ordres";
+      else if (type === "STOP") message = `Stop enregistré: déclenchement à ${formatPrice(Number(price))} $`;
       else message = "Ordre placé, en attente dans le carnet";
       onPlaced(message, status === "CANCELLED" && executed === 0);
       setQuantity("");
@@ -177,8 +149,8 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Type d'ordre">
-          {(["LIMIT", "MARKET"] as const).map((t) => (
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Type d'ordre">
+          {(["LIMIT", "MARKET", "STOP"] as const).map((t) => (
             <button
               key={t}
               type="button"
@@ -188,14 +160,14 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
                 type === t ? "border-paper-300 text-paper-100" : "border-ink-600 text-paper-500 hover:border-ink-500"
               }`}
             >
-              {t === "LIMIT" ? "À cours limité" : "Au marché"}
+              {t === "LIMIT" ? "À cours limité" : t === "MARKET" ? "Au marché" : "Stop"}
             </button>
           ))}
         </div>
 
-        {type === "LIMIT" ? (
+        {type !== "MARKET" ? (
           <label className="flex flex-col gap-1 text-xs text-paper-500">
-            Prix limite ($)
+            {type === "LIMIT" ? "Prix limite ($)" : "Prix de déclenchement ($)"}
             <input
               required
               type="number"
@@ -207,6 +179,14 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
               className="num field"
               placeholder="ex. 230.00"
             />
+            {type === "STOP" && (
+              <span>
+                {isBuy
+                  ? "Quand le cours monte jusqu'à ce prix, un achat au marché est envoyé."
+                  : "Quand le cours descend jusqu'à ce prix, une vente au marché est envoyée."}{" "}
+                Rien n&apos;est bloqué d&apos;ici là.
+              </span>
+            )}
           </label>
         ) : (
           <p className="text-xs text-paper-500">
@@ -245,7 +225,7 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
 
         <dl className="flex flex-col gap-1 border-t border-ink-700 pt-2 text-xs">
           <div className="flex justify-between">
-            <dt className="text-paper-500">{type === "MARKET" ? "Total estimé" : "Total"}</dt>
+            <dt className="text-paper-500">{type === "LIMIT" ? "Total" : "Total estimé"}</dt>
             <dd className="num text-paper-100">{qty > 0 ? formatMoney(total) : "—"}</dd>
           </div>
           <div className="flex justify-between">
@@ -274,12 +254,16 @@ export function OrderForm({ symbol, disabledReason, book, wallet, pickedPrice, o
                 <>
                   à <span className="num">{formatPrice(Number(price))} $</span>
                 </>
+              ) : type === "STOP" ? (
+                <>
+                  au marché si le cours atteint <span className="num">{formatPrice(Number(price))} $</span>
+                </>
               ) : (
                 "au marché"
               )}
             </p>
             <p className="num text-xs text-paper-500">
-              {type === "MARKET" ? "Total estimé" : "Total"} {formatMoney(total)}
+              {type === "LIMIT" ? "Total" : "Total estimé"} {formatMoney(total)}
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setConfirming(false)} className="btn py-2 text-sm">

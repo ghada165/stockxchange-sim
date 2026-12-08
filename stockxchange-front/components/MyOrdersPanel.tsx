@@ -10,6 +10,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   FILLED: "Exécuté",
   CANCELLED: "Annulé",
   REJECTED: "Rejeté",
+  TRIGGERED: "Déclenché",
 };
 
 const STATUS_TONE: Record<OrderStatus, string> = {
@@ -18,7 +19,10 @@ const STATUS_TONE: Record<OrderStatus, string> = {
   FILLED: "text-bid-400",
   CANCELLED: "text-paper-500",
   REJECTED: "text-ask-400",
+  TRIGGERED: "text-bid-400",
 };
+
+const TYPE_LABEL = { LIMIT: "Limite", MARKET: "Marché", STOP: "Stop" } as const;
 
 const isActive = (o: OrderResponse) => o.status === "OPEN" || o.status === "PARTIALLY_FILLED";
 
@@ -93,7 +97,7 @@ export function MyOrdersPanel({
                     <td className={`px-3 py-1.5 ${o.side === "BUY" ? "text-bid-400" : "text-ask-400"}`}>
                       {o.side === "BUY" ? "Achat" : "Vente"}
                     </td>
-                    <td className="px-3 py-1.5 text-paper-500">{o.type === "LIMIT" ? "Limite" : "Marché"}</td>
+                    <td className="px-3 py-1.5 text-paper-500">{TYPE_LABEL[o.type]}</td>
                     <td className="num px-3 py-1.5 text-right text-paper-100">
                       {o.price === null ? "—" : formatPrice(o.price)}
                     </td>

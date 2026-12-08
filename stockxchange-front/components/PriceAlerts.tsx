@@ -3,15 +3,8 @@
 import { useEffect, useState } from "react";
 import { MarketSummary, toNumber } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
+import { PriceAlert as Alert, isTriggered } from "@/lib/market";
 import { readPref, setPref, usePref } from "@/lib/prefs";
-
-interface Alert {
-  id: string;
-  symbol: string;
-  price: number;
-  /** Sens attendu, fixe a la creation selon le cours du moment. */
-  direction: "above" | "below";
-}
 
 function parse(raw: string): Alert[] {
   try {
@@ -23,11 +16,6 @@ function parse(raw: string): Alert[] {
 }
 
 const save = (alerts: Alert[]) => setPref("alerts", JSON.stringify(alerts));
-
-/** Vrai si le cours a atteint le seuil de l'alerte. */
-export function isTriggered(alert: Alert, last: number) {
-  return alert.direction === "above" ? last >= alert.price : last <= alert.price;
-}
 
 /**
  * Alertes de prix gardees dans le navigateur: quand un cours franchit le seuil,

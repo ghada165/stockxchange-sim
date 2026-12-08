@@ -34,7 +34,9 @@ public class OrderBookLoader implements CommandLineRunner {
     @Override
     public void run(String... args) {
         List<OrderEntity> activeOrders = orderRepository.findByStatusInOrderBySequenceAsc(
-            List.of(OrderStatus.OPEN, OrderStatus.PARTIALLY_FILLED));
+            List.of(OrderStatus.OPEN, OrderStatus.PARTIALLY_FILLED)).stream()
+            .filter(o -> o.getType() != com.exchange.matching.model.OrderType.STOP) // les stops attendent hors du carnet
+            .toList();
 
         long maxSequence = 0L;
         for (OrderEntity entity : activeOrders) {

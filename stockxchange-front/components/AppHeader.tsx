@@ -27,7 +27,7 @@ export function AppHeader({ connected }: { connected?: boolean }) {
   }
 
   return (
-    <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-ink-700 bg-ink-950/85 px-4 py-3 backdrop-blur sm:px-6">
+    <header className="relative z-20 flex sm:sticky sm:top-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-ink-700 bg-ink-950/85 px-4 py-3 backdrop-blur sm:px-6">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Link href="/" className="display text-lg text-paper-100">
           StockXchange<span className="text-gold-500">Sim</span>
@@ -66,7 +66,7 @@ export function AppHeader({ connected }: { connected?: boolean }) {
         <ThemeToggle />
         {session ? (
         <div className="flex items-center gap-3 text-sm">
-          <span className="text-paper-300">
+          <span className="hidden text-paper-300 sm:inline">
             {session.user.displayName ?? session.user.username}
             <span className="ml-2 rounded border border-ink-600 px-1.5 py-0.5 text-xs text-paper-500">
               {session.user.role === "ADMIN" ? "Admin" : "Trader"}

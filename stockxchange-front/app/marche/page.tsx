@@ -137,13 +137,14 @@ export default function MarketPage() {
 
       <MarketHeader symbol={symbol} summary={summary} book={orderBook} trades={trades} stats={stats} />
 
-      {/* Terminal de trading. Grand ecran: graphique | carnet + transactions | ordre. Mobile: tout empile. */}
+      {/* Terminal de trading. Grand ecran: graphique | carnet + transactions | ordre.
+          Mobile: empile, le formulaire d'ordre juste sous le graphique (avant le carnet, long a faire defiler). */}
       <main className="grid grid-cols-1 items-start gap-2 p-2 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_19rem_20rem]">
-        <div className="min-w-0 md:col-span-2 xl:col-span-1 xl:col-start-1 xl:row-start-1">
+        <div className="order-1 min-w-0 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-1 xl:row-start-1">
           <PriceChart symbol={symbol} candles={candles} interval={interval} onIntervalChange={setChartInterval} />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-2 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+        <div className="order-3 flex min-w-0 flex-col gap-2 xl:order-none xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <OrderBookPanel
             book={orderBook}
             symbol={symbol}
@@ -152,7 +153,7 @@ export default function MarketPage() {
           <TradeFeed trades={trades} />
         </div>
 
-        <div className="flex flex-col gap-2 xl:col-start-3 xl:row-span-2 xl:row-start-1">
+        <div className="order-2 flex flex-col gap-2 xl:order-none xl:col-start-3 xl:row-span-2 xl:row-start-1">
           {isTrader && session ? (
             <>
               <OrderForm
@@ -176,7 +177,7 @@ export default function MarketPage() {
         </div>
 
         {isTrader && (
-          <div className="min-w-0 md:col-span-2 xl:col-span-1 xl:col-start-1 xl:row-start-2">
+          <div className="order-4 min-w-0 md:col-span-2 xl:order-none xl:col-span-1 xl:col-start-1 xl:row-start-2">
             <MyOrdersPanel orders={orders} onCancel={cancelOrder} />
           </div>
         )}

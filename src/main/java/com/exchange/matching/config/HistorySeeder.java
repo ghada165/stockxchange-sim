@@ -36,7 +36,7 @@ import java.util.UUID;
  *       maintenant est comble (8 heures au plus: assez pour l'intervalle 1 min).</li>
  * </ul>
  * Prix: marche aleatoire rappelee vers le prix de reference. Les transactions sont
- * attribuees aux robots (bot-1 / bot-2): aucun compte utilisateur n'est touche.
+ * attribuees aux robots (bot:1 / bot:2): aucun compte utilisateur n'est touche.
  * Desactivable avec exchange.seed-history=false.
  */
 @Component
@@ -132,7 +132,7 @@ public class HistorySeeder implements CommandLineRunner {
             rows.add(new Object[] {
                 UUID.randomUUID().toString(), symbol,
                 UUID.randomUUID().toString(), UUID.randomUUID().toString(),
-                buyerFirst ? "bot-1" : "bot-2", buyerFirst ? "bot-2" : "bot-1",
+                buyerFirst ? "bot:1" : "bot:2", buyerFirst ? "bot:2" : "bot:1",
                 BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_UP),
                 // Volume proportionnel au pas: une transaction espacee en represente ~10
                 BigDecimal.valueOf((1 + random.nextInt(12)) * (step / DENSE_STEP_S)),

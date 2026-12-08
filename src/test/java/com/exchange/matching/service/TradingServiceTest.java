@@ -322,6 +322,68 @@ class TradingServiceTest {
     }
 
     // ------------------------------------------------------------------
+    // Ordres stop
+    // ------------------------------------------------------------------
+
+    private void stubStops() {
+        when(orderRepository.findBySymbolAndTypeAndStatus(anyString(), any(), any())).thenAnswer(i -> orders.values().stream()
+            .filter(o -> o.getSymbol().equals(i.getArgument(0)) && o.getType() == i.getArgument(1)
+                && o.getStatus() == i.getArgument(2))
+            .toList());
+        when(orderRepository.switchStatus(anyString(), any(), any())).thenAnswer(i -> {
+            OrderEntity o = orders.get(i.<String>getArgument(0));
+            if (o == null || o.getStatus() != i.getArgument(1)) return 0;
+            o.setStatus(i.getArgument(2));
+            return 1;
+        });
+    }
+
+    private static PlaceOrderRequest stop(OrderSide side, String price, String quantity) {
+        return new PlaceOrderRequest(AAPL, side, OrderType.STOP, new BigDecimal(price), new BigDecimal(quantity));
+    }
+
+    @Test
+    void stop_whoseThresholdIsAlreadyReached_isRefused() {
+        stubStops();
+        account("alice", "100000", "100");
+        // Dernier cours = prix de reference 230: un stop de vente doit etre en dessous
+        assertThatThrownBy(() -> service.placeOrder("alice", stop(OrderSide.SELL, "235", "5")))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Seuil deja atteint");
+    }
+
+    @Test
+    void stop_waitsOutsideTheBookThenSellsAtMarketWhenPriceFalls() {
+        stubStops();
+        account("alice", "100000", "100");
+        account("bob", "100000", "100");
+        account("carol", "100000", "100");
+
+        String stopId = service.placeOrder("alice", stop(OrderSide.SELL, "225", "5")).order().id();
+        assertThat(bookIsEmpty()).isTrue();
+        assertThat(aapl("alice").getLockedQuantity()).isEqualByComparingTo("0");
+
+        service.placeOrder("bob", limit(OrderSide.BUY, "224", "10"));
+        service.placeOrder("carol", limit(OrderSide.SELL, "224", "1")); // trade a 224 <= 225: declenchement
+
+        assertThat(orders.get(stopId).getStatus()).isEqualTo(OrderStatus.TRIGGERED);
+        assertThat(aapl("alice").getQuantity()).isEqualByComparingTo("95");
+        assertThat(aapl("bob").getQuantity()).isEqualByComparingTo("106");
+    }
+
+    @Test
+    void stop_canBeCancelledWhileWaiting() {
+        stubStops();
+        account("alice", "100000", "100");
+        String stopId = service.placeOrder("alice", stop(OrderSide.BUY, "240", "5")).order().id();
+
+        service.cancelOrder("alice", stopId);
+
+        assertThat(orders.get(stopId).getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThatThrownBy(() -> service.cancelOrder("alice", stopId)).isInstanceOf(IllegalStateException.class);
+    }
+
+    // ------------------------------------------------------------------
     // Lecture
     // ------------------------------------------------------------------
 
