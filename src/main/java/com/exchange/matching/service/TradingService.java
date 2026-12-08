@@ -153,9 +153,6 @@ public class TradingService {
      * ordre MARKET. Le seuil doit encore etre a atteindre, sinon c'est un ordre au marche.
      */
     private PlaceOrderResponse placeStop(String userId, PlaceOrderRequest request) {
-        if (orderRepository.countByUserIdAndTypeAndStatus(userId, OrderType.STOP, OrderStatus.OPEN) >= MAX_OPEN_STOPS) {
-            throw new IllegalStateException("Maximum " + MAX_OPEN_STOPS + " ordres stop en attente par compte");
-        }
         BigDecimal last = lastPrice(request.symbol());
         boolean reached = request.side() == OrderSide.BUY
             ? last.compareTo(request.price()) >= 0
@@ -171,6 +168,11 @@ public class TradingService {
             OrderStatus.OPEN, now, 0L);
         transactionTemplate.executeWithoutResult(status -> {
             ensureAccount(userId);
+            // Verrou du wallet: deux stops envoyes en meme temps par ce compte comptent l'un apres l'autre
+            lockWallet(userId);
+            if (orderRepository.countByUserIdAndTypeAndStatus(userId, OrderType.STOP, OrderStatus.OPEN) >= MAX_OPEN_STOPS) {
+                throw new IllegalStateException("Maximum " + MAX_OPEN_STOPS + " ordres stop en attente par compte");
+            }
             orderRepository.save(stop);
         });
         activityLog.record(userId, ActivityType.ORDER_PLACED, describe(request) + " -> STOP en attente");
