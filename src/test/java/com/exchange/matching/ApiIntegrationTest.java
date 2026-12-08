@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * du cahier des charges via des requetes HTTP simulees (MockMvc).
  */
 @SpringBootTest
+@org.springframework.test.annotation.DirtiesContext // contexte et base H2 propres a cette classe: les compteurs ne dependent pas de l'ordre des classes
 @AutoConfigureMockMvc
 class ApiIntegrationTest {
 

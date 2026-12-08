@@ -3,7 +3,7 @@
 # Spring Boot charge classpath:/config/ apres classpath:/ et ses valeurs l'emportent.
 spring:
   datasource:
-    url: jdbc:h2:mem:exchange;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:exchange-${random.uuid};DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -11,3 +11,7 @@ spring:
 # Pas de faux historique de prix dans les tests: ils comptent les transactions.
 exchange:
   seed-history: false
+  # Pas de robots de marche dans les tests: ils demarrent 5 s apres le contexte et
+  # leurs transactions fausseraient les compteurs sur une machine lente.
+  market-bot:
+    enabled: false
