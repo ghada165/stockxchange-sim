@@ -6,7 +6,7 @@ diffusion WebSocket du carnet d'ordres, avec un front Next.js.
 
 ## Stack
 - **Backend** : Java 21, Spring Boot 3.3 (Web, Data JPA, Validation, WebSocket STOMP)
-- **Base** : PostgreSQL par défaut, H2 en mémoire en option (profil `h2`) et pour les tests ; schéma géré par Flyway
+- **Base** : PostgreSQL uniquement (application et tests) ; schéma géré par Flyway
 - **Front** : Next.js 16, React 19, Tailwind CSS 4, STOMP sur SockJS
 - **Tests** : JUnit 5, Mockito, MockMvc, AssertJ (168 tests : controllers, services, moteur, intégration)
 - **Documentation API** : Swagger UI / OpenAPI 3 (springdoc-openapi)
@@ -23,8 +23,6 @@ Par défaut : PostgreSQL sur `localhost:5433` (conteneur du `docker-compose.yml`
 modifiables par `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Au premier démarrage, les
 symboles, les heures de marché et les comptes de démonstration sont créés, et
 un teneur de marché (`market-maker`) remplit le carnet de chaque symbole.
-
-Sans PostgreSQL (H2 en mémoire) : `mvn spring-boot:run -Dspring-boot.run.profiles=h2`
 
 ### Front
 ```bash
@@ -52,8 +50,13 @@ cliquer sur **Authorize** et le coller.
 
 ### Tests
 ```bash
+docker compose up -d postgres
 mvn test
 ```
+Les tests d'intégration utilisent le même PostgreSQL que l'application, dans un schéma à part
+(`exchange_test`), vidé puis recréé par Flyway à chaque lancement : les données de l'application
+(schéma `public`) ne sont pas touchées.
+
 168 tests, dont des tests unitaires pour **tous les controllers et tous les services** :
 
 | Classe testée | Fichier de test | Technique |

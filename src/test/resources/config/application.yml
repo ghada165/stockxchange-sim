@@ -1,12 +1,15 @@
-# Tests uniquement: base H2 en memoire, pour que "mvn test" passe sans PostgreSQL.
+# Tests uniquement: meme PostgreSQL que l'application (docker compose up -d postgres),
+# mais dans un schema a part, "exchange_test": les donnees de l'application (schema public)
+# ne sont jamais touchees. Ce schema est vide puis recree par Flyway au demarrage de
+# chaque contexte de test (voir TestDatabaseConfig).
 # Ce fichier complete src/main/resources/application.yml (il ne le remplace pas):
 # Spring Boot charge classpath:/config/ apres classpath:/ et ses valeurs l'emportent.
 spring:
   datasource:
-    url: jdbc:h2:mem:exchange-${random.uuid};DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:exchange}?currentSchema=exchange_test
+  flyway:
+    default-schema: exchange_test
+    clean-disabled: false   # autorise Flyway.clean(), seulement ici et seulement sur exchange_test
 
 # Pas de faux historique de prix dans les tests: ils comptent les transactions.
 exchange:

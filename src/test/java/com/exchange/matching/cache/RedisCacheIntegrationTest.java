@@ -32,9 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   mvn test -Dredis.tests=true -Dtest=RedisCacheIntegrationTest
  */
 @SpringBootTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:exchange-redis;DB_CLOSE_DELAY=-1",
     "exchange.cache.key-prefix=stockxchange-test:"
 })
+@org.springframework.test.annotation.DirtiesContext // contexte et schema de test propres a cette classe: les compteurs ne dependent pas de l'ordre des classes
 @AutoConfigureMockMvc
 @ActiveProfiles("redis")
 @EnabledIfSystemProperty(named = "redis.tests", matches = "true")

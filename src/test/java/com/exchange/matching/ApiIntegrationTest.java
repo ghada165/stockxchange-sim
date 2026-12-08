@@ -22,12 +22,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Test de bout en bout de l'API: demarre toute l'application (H2 en
- * memoire, Flyway, securite JWT, teneur de marche) et joue les workflows
+ * Test de bout en bout de l'API: demarre toute l'application (PostgreSQL,
+ * schema exchange_test, Flyway, securite JWT, teneur de marche) et joue les workflows
  * du cahier des charges via des requetes HTTP simulees (MockMvc).
  */
 @SpringBootTest
-@org.springframework.test.annotation.DirtiesContext // contexte et base H2 propres a cette classe: les compteurs ne dependent pas de l'ordre des classes
+@org.springframework.test.annotation.DirtiesContext // contexte et schema de test propres a cette classe: les compteurs ne dependent pas de l'ordre des classes
 @AutoConfigureMockMvc
 class ApiIntegrationTest {
 

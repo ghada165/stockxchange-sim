@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   - le cache HTTP (ETag + 304, Cache-Control) et le cache L2 d'Hibernate.
  */
 @SpringBootTest
-@org.springframework.test.annotation.DirtiesContext // contexte et base H2 propres a cette classe: les compteurs ne dependent pas de l'ordre des classes
+@org.springframework.test.annotation.DirtiesContext // contexte et schema de test propres a cette classe: les compteurs ne dependent pas de l'ordre des classes
 @AutoConfigureMockMvc
 class CacheIntegrationTest {
 
