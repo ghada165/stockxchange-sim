@@ -1,0 +1,5 @@
+# Reinstalles et reconstruits dans l'image
+node_modules
+.next
+.env*.local
+tsconfig.tsbuildinfo

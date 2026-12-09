@@ -37,8 +37,9 @@ services:
       timeout: 3s
       retries: 5
 
-  # Le backend lui-meme (facultatif: sinon "mvn spring-boot:run" sur la machine).
+  # Le backend et le front eux-memes (facultatif: sinon "mvn spring-boot:run" et "npm run dev").
   #   docker compose --profile app up -d --build
+  # puis ouvrir http://localhost:3000
   # Dans le reseau Docker, PostgreSQL et Redis sont joints par leur nom de service et leur port interne.
   app:
     build: .
@@ -53,6 +54,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Interface Next.js. Le navigateur appelle le backend sur http://localhost:8080 (port publie ci-dessus).
+  front:
+    build: ./stockxchange-front
+    container_name: stockxchange-front
+    profiles: ["app"]
+    ports:
+      - "3000:3000"
+    depends_on:
+      - app
 
   redisinsight:
     image: redis/redisinsight:2.60

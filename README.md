@@ -24,12 +24,13 @@ modifiables par `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`). Au p
 symboles, les heures de marché et les comptes de démonstration sont créés, et
 un teneur de marché (`market-maker`) remplit le carnet de chaque symbole.
 
-Tout dans Docker (backend compris, sans Java ni Maven sur la machine) :
+Tout dans Docker (backend et front compris, sans Java, Maven ni Node sur la machine) :
 ```bash
 docker compose --profile app up -d --build
 ```
-L'image est construite par le `Dockerfile` (compilation Maven, puis exécution sur un JRE seul) ;
-le backend répond sur http://localhost:8080.
+Deux images sont construites : le backend par le `Dockerfile` à la racine (compilation Maven, puis
+exécution sur un JRE seul) et le front par `stockxchange-front/Dockerfile`. Ouvrir ensuite
+http://localhost:3000 ; le backend répond sur http://localhost:8080.
 
 ### Front
 ```bash
@@ -67,8 +68,8 @@ Les tests d'intégration utilisent le même PostgreSQL que l'application, dans u
 Couverture de code (JaCoCo) : `mvn test -Pcoverage`, puis ouvrir `target/site/jacoco/index.html`.
 
 **Intégration continue** : à chaque push et pull request, `.github/workflows/ci.yml` lance tous les
-tests sur GitHub Actions avec un PostgreSQL et un Redis réels (tests Redis compris, ignorés par
-défaut en local) et publie le rapport de couverture.
+tests du backend sur GitHub Actions avec un PostgreSQL et un Redis réels (tests Redis compris, ignorés par
+défaut en local) et publie le rapport de couverture ; un second job vérifie le front (lint, tests Vitest, build).
 
 225 tests, dont des tests unitaires pour **tous les controllers et tous les services** :
 

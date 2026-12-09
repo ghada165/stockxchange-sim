@@ -1,5 +1,6 @@
-# Integration continue: a chaque push et pull request, lance tous les tests du backend
-# sur un vrai PostgreSQL et un vrai Redis (les memes images que docker-compose.yml).
+# Integration continue, a chaque push et pull request:
+#  - backend: tous les tests sur un vrai PostgreSQL et un vrai Redis (les memes images que docker-compose.yml)
+#  - frontend: lint, tests Vitest et build de production
 name: CI
 
 on:
@@ -56,3 +57,24 @@ jobs:
           name: couverture-jacoco
           path: target/site/jacoco
           if-no-files-found: ignore
+
+  frontend:
+    name: Front (lint, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stockxchange-front
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: stockxchange-front/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
